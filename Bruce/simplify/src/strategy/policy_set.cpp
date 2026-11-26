@@ -17,6 +17,8 @@
 //                                 （pace stg4 / iteration_6503，stage-4 + **缩放观测 0.25/0.05**）
 //    wt_dogurdf_pace_s45_it6800:  weights/dogurdf_pace_s45_it6800.pkl
 //                                 （pace_s45 / iteration_6800，6503 续训到 stage-4.5，缩放观测 0.25/0.05）
+//    wt_dogurdf_demo45x2_s45_it8650: weights/dogurdf_demo45x2_s45_it8650.pkl
+//                                 （stg4.5_demo45x2 / iteration_8650，部署 demo 链终点，缩放观测 0.25/0.05）
 // ============================================================================
 #include "strategy/policy_set.h"
 
@@ -59,6 +61,11 @@ namespace rl { namespace wt_dogurdf_pace_s45_it6800 {
 #include "strategy/policy_weights_dogurdf_pace_s45_it6800.h"
 #include "strategy/policy_test_ref_dogurdf_pace_s45_it6800.h"
 } }  // namespace rl::wt_dogurdf_pace_s45_it6800
+
+namespace rl { namespace wt_dogurdf_demo45x2_s45_it8650 {
+#include "strategy/policy_weights_dogurdf_demo45x2_s45_it8650.h"
+#include "strategy/policy_test_ref_dogurdf_demo45x2_s45_it8650.h"
+} }  // namespace rl::wt_dogurdf_demo45x2_s45_it8650
 
 namespace rl {
 
@@ -212,6 +219,55 @@ static const PolicyWeights kDogurdfPaceS45It6800 = {
     0.25f, 0.05f,   // 缩放观测通道（2026-10-22 之后的训练约定，与变体 6 相同）
 };
 
+// dogurdf_demo45x2_s45 / iteration_8650：2026-11-24 的**部署 demo 链**
+// （scripts/train_demo_stage45.sh，RUN_PREFIX=demo45x2）stage 2→3→4→4.5 的终点。
+// 种子 = checkpoints/baselines/stance_s1_v1/iteration_1500.pkl（Stable c214ef3 的用户
+// 验收侧移基线，stage 1 已在其中完成）；每阶段从上一阶段最后一个 ckpt 续训：
+//   stg2 1501→3101 / stg3 3102→4702 / stg4 4703→6703 / stg4.5 6704→8704（本 ckpt = 8650）。
+// run 名里的 demo45 = demo 链跑到 stage 4.**5**（不是 45° 姿态）；x2 = 该配方的第二次运行
+// （2026-11-24 01:48:39 提交 bada6d5 把轮数二次翻倍为 1600/1600/2000/2000，01:50:40 起跑）。
+// plain actor（不含 HIM 估计器），obs 64 / action 16 / critic 88，训练时 obs[0:3] 恒零。
+// ⚠ 观测通道 = **缩放**（ang_vel ×0.25、joint_vel 12 腿 + 4 轮共 16 维一起 ×0.05），
+//   与变体 6/7 相同。依据：
+//     · 启动链 scripts/train_stage_chain.sh:157-159 只传 --exp/--stage/--num_envs/
+//       --max_iteration/--run_name 与 $RESUME_ARG $EXTRA，而 $EXTRA 在本脚本内**从未赋值**
+//       （只有 :111 的 echo 与 :159 的引用）⇒ 不存在任何 --obs_* 覆盖；
+//     · src/train.py:463-480 的 --obs_ang_vel_scale / --obs_joint_vel_scale 缺省 None
+//       ⇒ velocity/__init__.py:255-260 从 config 注入；dogurdf_config.py 未设
+//       obs_ang_vel_scale / obs_joint_vel_scale（只设旧的 config.obs_scales.*=1.0，
+//       那是另一套字段）⇒ 落到 observations.py:129-130 的缺省 0.25 / 0.05，:203/:206 施加；
+//     · run 日志 logs/chain_20261124_015040_stg4.5_demo45x2.log 里 grep --obs_ / obs_scale 无命中。
+//   旁证（actor 首层对应行 |W| 均值，先按 gravity 行归一化以消掉整体权重尺度）：
+//     通道               RAW legacy it1500   v6/6503   v7/6800   **本次 8650**
+//     ang_vel/gravity          0.208          0.492     0.505     **0.498**
+//     joint_vel/gravity        0.085          0.678     0.679     **0.578**
+//     轮速行 |W|               0.0139         0.1234    0.1115    **0.0927**
+//   ⇒ 与 v7 同一量级（ang_vel ×0.99、joint_vel ×0.85），远离 RAW 的 0.208 / 0.085；若
+//   这个 run 切到了 RAW，这两段必须出现 ×4 / ×20 的局部跃变，但实测所有输入组是均匀
+//   ×1.2~1.5（gravity ×1.45、command ×1.45、action ×1.40、pos_rel ×1.19、phase ×1.22），
+//   即续训后的整体权重增长，不是通道切换。
+// 训练边界：stage 4.5 = stage-4 全部参数 DR（action delay/noise、摩擦、Kp/Kd、质量、阻尼）
+//   **+ 整图连续 Perlin 崎岖地**（dogurdf_config.py:1455-1505：mesh_type=hfield、
+//   all_rough=True、rough_style=perlin、rough_range=0.075、rough_base_grid=16、
+//   nrow/ncol=128、edge_taper=1.0、spawn_margin=1.5、min_clearance=0.35、straight_stance=0），
+//   run 日志确有 hfield/allrough npy 加载行。**台阶/楼梯仍未训练**（4.6/4.7 没跑）。
+//   与变体 6 的区别：6 是平地（stage 4）。与变体 7 的区别：7 是 pace_s45 从 6503 只续训
+//   297 iter；本变体是 demo 链从 stance_s1_v1 走完 2→3→4→4.5 全阶梯（累计 7204 iter），
+//   地形/DR 档次相同而预算与起点不同。推理必须用动作均值（deterministic，不采样）。
+// 训练侧 nominal 姿态与 PD 增益和框架完全一致：hip/thigh/calf = 0/−0.03/−0.116、
+// Kp/Kd = 250/4、action_scale 0.25、wheel_vel_scale 12.5、action_clip 1.0。
+static const PolicyWeights kDogurdfDemo45X2S45It8650 = {
+    wt_dogurdf_demo45x2_s45_it8650::ACTOR_W0, wt_dogurdf_demo45x2_s45_it8650::ACTOR_B0,
+    wt_dogurdf_demo45x2_s45_it8650::ACTOR_W1, wt_dogurdf_demo45x2_s45_it8650::ACTOR_B1,
+    wt_dogurdf_demo45x2_s45_it8650::ACTOR_W2, wt_dogurdf_demo45x2_s45_it8650::ACTOR_B2,
+    wt_dogurdf_demo45x2_s45_it8650::ACTOR_WO, wt_dogurdf_demo45x2_s45_it8650::ACTOR_BO,
+    wt_dogurdf_demo45x2_s45_it8650::REF_OBS,  wt_dogurdf_demo45x2_s45_it8650::REF_ACTION,
+    "dogurdf_demo45x2_s45/iteration_8650",
+    "checkpoints_20261124_062358_stg4.5_demo45x2/iteration_8650.pkl",
+    true, true,
+    0.25f, 0.05f,   // 缩放观测通道（2026-10-22 之后的训练约定，与变体 6/7 相同）
+};
+
 const PolicyWeights& PolicyOf(int id) {
     switch (id) {
         case POLICY_SMALLLIFT_9754:        return kSmalllift;
@@ -222,6 +278,7 @@ const PolicyWeights& PolicyOf(int id) {
         case POLICY_DOGURDF_LEGACY_S4_1500:       return kDogurdfLegacyS4It1500;
         case POLICY_DOGURDF_PACE_STG4_6503:       return kDogurdfPaceStg4It6503;
         case POLICY_DOGURDF_PACE_S45_6800:        return kDogurdfPaceS45It6800;
+        case POLICY_DOGURDF_DEMO45X2_S45_8650:    return kDogurdfDemo45X2S45It8650;
         default:                                  return PolicyOf(POLICY_VARIANT);   // 越界 → 编译期默认
     }
 }
@@ -236,7 +293,8 @@ void SetPolicyVariant(int id) {
         id == POLICY_RW9_PLAIN_V12_S4_HIPY25_9002 ||
         id == POLICY_DOGURDF_LEGACY_S4_1500 ||
         id == POLICY_DOGURDF_PACE_STG4_6503 ||
-        id == POLICY_DOGURDF_PACE_S45_6800)
+        id == POLICY_DOGURDF_PACE_S45_6800 ||
+        id == POLICY_DOGURDF_DEMO45X2_S45_8650)
         g_variant = id;
 }
 

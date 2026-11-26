@@ -64,10 +64,50 @@
 //        nominal 与 PD 同框架（0/−0.03/−0.116、Kp/Kd 250/4、0.25、12.5、clip 1.0）。
 //        **台阶/楼梯仍未训练**。推理必须用动作均值（deterministic，std≈0.365）。
 //
+//    8 = dogurdf_demo45x2_s45 / iteration_8650（2026-11-24）【默认 · 新模型线 · 部署 demo 链终点】
+//        checkpoint: checkpoints_20261124_062358_stg4.5_demo45x2/iteration_8650.pkl
+//        （find 确认同名唯一）。入库副本 weights/dogurdf_demo45x2_s45_it8650.pkl
+//        （md5 890f4a8573d14bb0d1064a6e878d44b5，与训练侧 iteration_8650.pkl cmp 逐字节一致）。
+//        来历：**部署 demo 链**（scripts/train_demo_stage45.sh，RUN_PREFIX=demo45x2）的
+//        stage 2→3→4→4.5 终点。种子 = checkpoints/baselines/stance_s1_v1/iteration_1500.pkl
+//        （Stable c214ef3 的用户验收侧移基线，stage 1 已完成）；逐阶段续训：
+//        stg2 1501→3101、stg3 3102→4702、stg4 4703→6703、stg4.5 6704→8704。
+//        命名依据：run 目录名 stg4.5_demo45x2 → 变体名 demo45x2_s45（s45 = stage 4.5）。
+//        **demo45 ≠ 45° 姿态**：45 指 stage 4.**5** 这一档训练步骤（脚本注释
+//        "Deployment/demo chain ... stage 2 -> 3 -> 4 -> 4.5"）；x2 = 该配方第二次运行
+//        （2026-11-24 01:48:39 提交 bada6d5 把轮数二次翻倍为 1600/1600/2000/2000，
+//        01:50:40 起跑，日志目录 chain_<ts>_stg*_demo45x2）。
+//        plain actor（不含 HIM），obs 64 / action 16 / critic 88；**观测通道是缩放**
+//        （ang_vel × 0.25、joint_vel 12 腿 + 4 轮共 16 维一起 × 0.05），与变体 6/7 相同。依据：
+//          · 链脚本 scripts/train_stage_chain.sh:157-159 只传 --exp/--stage/--num_envs/
+//            --max_iteration/--run_name 加 $RESUME_ARG $EXTRA，而 $EXTRA 在该脚本内
+//            **从未赋值**（仅 :111 echo 与 :159 引用）⇒ 没有任何 --obs_* 覆盖；
+//          · train.py:463-480 的 --obs_ang_vel_scale / --obs_joint_vel_scale 缺省 None
+//            → velocity/__init__.py:255-260 从 config 注入 → dogurdf_config.py 未设这两个键
+//            （只设旧的 config.obs_scales.*=1.0，另一套字段）→ 落到 observations.py:129-130
+//            的缺省 0.25 / 0.05，:203/:206 施加；
+//          · run 日志 grep --obs_ / obs_scale 无命中。
+//        旁证（actor 首层行 |W| 均值，按 gravity 行归一化消掉整体尺度）：
+//            ang_vel/gravity：RAW legacy 0.208 → v6 0.492 → v7 0.505 → **本次 0.498**；
+//            joint_vel/gravity：0.085 → 0.678 → 0.679 → **0.578**；
+//            轮速行 |W|：0.0139 → 0.1234 → 0.1115 → **0.0927**。
+//          ⇒ 与 v7 同一量级（×0.99 / ×0.85），远离 RAW；RAW 切换会在 ang_vel/joint_vel
+//          出现 ×4 / ×20 的局部跃变，而实测各输入组是均匀 ×1.2~1.5（gravity ×1.45、
+//          command ×1.45、action ×1.40、pos_rel ×1.19、phase ×1.22）= 续训后的整体增长。
+//        训练边界：stage 4.5 = stage-4 全部参数 DR（action delay/noise、摩擦、Kp/Kd、质量、
+//          阻尼）**+ 整图连续 Perlin 崎岖地**（dogurdf_config.py:1455-1505：hfield、
+//          all_rough=True、perlin、rough_range=0.075、base_grid=16、128×128、
+//          edge_taper=1.0、spawn_margin=1.5、min_clearance=0.35、straight_stance=0），
+//          日志里有 hfield/allrough npy 加载行。**台阶/楼梯仍未训练**（4.6/4.7 未跑）。
+//        与变体 6 的区别：6 是平地（stage 4）。与变体 7 的区别：7 是从 6503 只续训 297 iter，
+//          本变体是从 stance_s1_v1 走完 2→3→4→4.5 全阶梯（累计 7204 iter），地形/DR 同档。
+//        nominal 与 PD 同框架（0/−0.03/−0.116、Kp/Kd 250/4、0.25、12.5、clip 1.0）。
+//        推理必须用动作均值（deterministic，不采样）。
+//
 //  ⚠ 无论选哪套，都建议跑一次 **Example30_RLPolicyLinkTest**（离线、不碰 CAN）：
-//    它会**同时校验全部八套权重**的 MLP 数值回归，确认导出权重与推理链路正确。
+//    它会**同时校验全部九套权重**的 MLP 数值回归，确认导出权重与推理链路正确。
 //  导出方法（训练环境，一条命令写完，注意不要用行尾反斜杠续行——会触发 -Wcomment）：
 //    <python> tool/export_policy.py --ckpt <...>/iteration_10000.pkl --out-weights include/strategy/policy_weights_standturn.h --out-ref include/strategy/policy_test_ref_standturn.h
 // ============================================================================
 
-#define POLICY_VARIANT 7   // 默认变体（0=9754 / 1=10000 / 2=5350 / 3=8001 / 4=9002 / 5=dogurdf_legacy_it1500 / 6=dogurdf_pace_stg4_it6503 / 7=dogurdf_pace_s45_it6800；示例可用 rl::SetPolicyVariant 覆盖）
+#define POLICY_VARIANT 8   // 默认变体（0=9754 / 1=10000 / 2=5350 / 3=8001 / 4=9002 / 5=dogurdf_legacy_it1500 / 6=dogurdf_pace_stg4_it6503 / 7=dogurdf_pace_s45_it6800 / 8=dogurdf_demo45x2_s45_it8650；示例可用 rl::SetPolicyVariant 覆盖）

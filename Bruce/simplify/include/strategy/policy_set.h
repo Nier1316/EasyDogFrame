@@ -2,8 +2,9 @@
 // ============================================================================
 //  运行时策略变体选择
 //
-//  八套 actor 权重（9754 / 10000 / 5350 / 8001 / 9002 / 1500_legacy / pace_6503 /
-//  pace_s45_6800）同时编译进程序（见 src/strategy/policy_set.cpp），由本模块在运行时按 id 选择。
+//  九套 actor 权重（9754 / 10000 / 5350 / 8001 / 9002 / 1500_legacy / pace_6503 /
+//  pace_s45_6800 / demo45x2_s45_8650）同时编译进程序（见 src/strategy/policy_set.cpp），
+//  由本模块在运行时按 id 选择。
 //
 //  默认变体 = policy_variant.h 的 POLICY_VARIANT；示例可在进入 RL 循环前覆盖，例如：
 //      rl::SetPolicyVariant(rl::POLICY_H52S45_V4_5350);           // 演示稳定（可前进）
@@ -12,6 +13,7 @@
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_LEGACY_S4_1500);   // stage-4 legacy（RAW 观测）速度策略
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_PACE_STG4_6503);   // stage-4 pace（缩放观测 0.25/0.05）速度策略
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_PACE_S45_6800);    // stage-4.5 pace 续训（缩放观测 0.25/0.05）
+//      rl::SetPolicyVariant(rl::POLICY_DOGURDF_DEMO45X2_S45_8650);  // 部署 demo 链终点（stage-4.5，缩放观测 0.25/0.05）
 //      rl::SetPolicyVariant(rl::POLICY_STANDTURN_10000);          // 站立/原地转向
 //
 //  ⚠ 只在进入 RL 循环**之前**调用一次；运行中切换会让动作不连续。
@@ -30,6 +32,7 @@ enum PolicyVariantId : int {
     POLICY_DOGURDF_LEGACY_S4_1500 = 5,  // iteration_1500：repro_s4_legacy，stage-4 + **RAW 观测**速度策略
     POLICY_DOGURDF_PACE_STG4_6503 = 6,  // iteration_6503：pace stg4，stage-4 + **缩放观测（0.25/0.05）**速度策略
     POLICY_DOGURDF_PACE_S45_6800 = 7,   // iteration_6800：pace_s45（6503 续训到 stage-4.5 崎岖地），**缩放观测（0.25/0.05）**
+    POLICY_DOGURDF_DEMO45X2_S45_8650 = 8,  // iteration_8650：demo45x2 部署链终点（stance_s1_v1 → stg2/3/4/4.5），**缩放观测（0.25/0.05）**
 };
 
 /** 一套完整的策略权重 + 元数据（不拥有内存，指向编译进程序的静态数组） */
