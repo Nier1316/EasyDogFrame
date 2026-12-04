@@ -19,6 +19,7 @@
 #include <cstdio>
 
 #include "strategy/mlp.h"
+#include "strategy/him_estimator.h"   // HIM 在线前向（header-only）
 #include "strategy/policy_set.h"
 #include "strategy/rl_controller.h"   // build_observation / DEFAULT_POSE（纯 CPU）
 
@@ -29,7 +30,7 @@ int main() {
 
     bool all_ok = true;
     // 上界取"当前最后一档"。新增策略时只需在这里补一行（否则新变体会被静默跳过）。
-    const int last_vid = rl::POLICY_DOGURDF_DEMO45X2_S45_8650;
+    const int last_vid = rl::POLICY_VARIANT_COUNT - 1;
     for (int vid = rl::POLICY_SMALLLIFT_9754; vid <= last_vid; vid++) {
         const rl::PolicyWeights& w = rl::PolicyOf(vid);
         rl::SetPolicyVariant(vid);
@@ -54,18 +55,57 @@ int main() {
                        i, act[i], w.ref_action[i]);
     }
 
-    // 额外：最新变体的 action_clip 路径也要能跑（截断到 [-1,1]）
-    {
-        rl::SetPolicyVariant(last_vid);
-        const rl::PolicyWeights& w = rl::PolicyOf(last_vid);
-        float act[rl::ACTION_DIM];
+    // 额外：逐变体 action_clip 路径（2026-12-04：变体 0~8 必须仍是 1.0，HIM 变体 2.5）
+    printf("\n  逐变体 action clip（mlp_forward_clipped）：\n");
+    for (int vid = 0; vid <= last_vid; vid++) {
+        rl::SetPolicyVariant(vid);
+        const rl::PolicyWeights& w = rl::PolicyOf(vid);
+        const float expect = (w.him != nullptr) ? 2.5f : 1.0f;
+        const float c = rl::current_action_clip();
+        float raw[rl::ACTION_DIM], act[rl::ACTION_DIM];
+        rl::mlp_forward(w.ref_obs, raw);
         rl::mlp_forward_clipped(w.ref_obs, act);
-        bool in_range = true;
-        for (int i = 0; i < rl::ACTION_DIM; i++)
-            if (act[i] < -1.0f || act[i] > 1.0f) in_range = false;
-        printf("\n  mlp_forward_clipped(变体 %d)：全部动作 ∈ [-1,1] %s\n", last_vid,
-               in_range ? "✅" : "❌");
-        all_ok = all_ok && in_range;
+        bool ok = (c == expect);
+        for (int i = 0; i < rl::ACTION_DIM; i++) {
+            const float e = raw[i] < -c ? -c : (raw[i] > c ? c : raw[i]);
+            if (act[i] != e) ok = false;
+        }
+        printf("    [变体 %2d] clip ±%.2f（期望 ±%.2f）%s\n", vid, c, expect, ok ? "✅" : "❌");
+        all_ok = all_ok && ok;
+    }
+
+    // 额外：HIM 速度估计器（2026-12-04）。
+    //   (a) 单次前向 him_forward(REF_HIM_HIST) vs REF_HIM_VEL；
+    //   (b) 闭环序列：REF_SEQ_OBS 逐帧走**真实部署路径** HimEstimator::apply（压栈 + 估计写
+    //       obs[0:3]）→ mlp_forward_clipped，逐步对比 REF_SEQ_ACTION。参考由 export_policy.py 用
+    //       训练侧 him_runtime.HIMVelocityRuntime + flax actor 交叉验证过，帧栈顺序/压栈时机
+    //       任何一处与训练不一致都会在这里超差。
+    printf("\n  HIM 速度估计器（velocity_v2 变体）：\n");
+    for (int vid = 0; vid <= last_vid; vid++) {
+        const rl::PolicyWeights& w = rl::PolicyOf(vid);
+        if (!w.him) continue;
+        rl::SetPolicyVariant(vid);
+        float vel[3];
+        rl::him_forward(*w.him, w.him->ref_hist, vel);
+        float e1 = 0.0f;
+        for (int i = 0; i < 3; i++) e1 = std::fmax(e1, std::fabs(vel[i] - w.him->ref_vel[i]));
+
+        rl::HimEstimator est;
+        est.reset();
+        float e2 = 0.0f;
+        for (int t = 0; t < w.him->ref_seq_len; t++) {
+            float obs[rl::ACTOR_DIM];
+            for (int i = 0; i < rl::ACTOR_DIM; i++) obs[i] = w.him->ref_seq_obs[t * rl::ACTOR_DIM + i];
+            est.apply(w.him, obs);
+            float act[rl::ACTION_DIM];
+            rl::mlp_forward_clipped(obs, act);
+            for (int i = 0; i < rl::ACTION_DIM; i++)
+                e2 = std::fmax(e2, std::fabs(act[i] - w.him->ref_seq_action[t * rl::ACTION_DIM + i]));
+        }
+        const bool ok = e1 < 1e-4f && e2 < 1e-3f;
+        printf("    [变体 %2d] %-36s 单次 |Δv|=%.2e  %d 步闭环 |Δa|=%.2e  %s\n",
+               vid, w.name, e1, w.him->ref_seq_len, e2, ok ? "✅" : "❌");
+        all_ok = all_ok && ok;
     }
 
     // 额外：**逐变体观测通道**自检（2026-10-28 引入）。
@@ -128,7 +168,9 @@ int main() {
     //   base_lin_vel=0 | ang_vel=0 | projected_gravity=[0,0,-1]（机身水平）
     //   joint_pos_rel=0（全部关节正好在 DEFAULT_POSE） | joint_vel=0
     //   last_action=0 | cmd=[0,0,0]（站立） | gait_phase(step=0)=[sin×4, cos×4]
-    // 判据：动作全为有限值，且 |a| ≤ 1（不长期饱和，落到 action_clip 之后就无需削顶）。
+    // 判据：动作全为有限值，且 |a| 不触及该变体的 action_clip（不长期饱和）。
+    //   HIM 变体：同一站姿帧连续压栈 6 次（栈满）再估计 obs[0:3]，即真实静立时的输入；
+    //   同时打印静立 HIM 速度估计（应接近 0）。
     {
         rl::SetPolicyVariant(last_vid);
         const rl::PolicyWeights& w = rl::PolicyOf(last_vid);
@@ -138,6 +180,13 @@ int main() {
         // gait_phase：step=0，offset=(0,0.5,0.5,0)，cycle=0.6s → sin 全 ~0、cos=[1,-1,-1,1]
         obs[56] = 0.0f; obs[57] = 0.0f; obs[58] = 0.0f; obs[59] = 0.0f;
         obs[60] = 1.0f; obs[61] = -1.0f; obs[62] = -1.0f; obs[63] = 1.0f;
+        if (w.him) {
+            rl::HimEstimator est;
+            est.reset();
+            for (int k = 0; k < rl::HIM_HISTORY_LEN; k++) est.apply(w.him, obs);
+            printf("\n  静立 HIM 速度估计（6 帧相同站姿）：v = (%+.4f, %+.4f, %+.4f) m/s\n",
+                   obs[0], obs[1], obs[2]);
+        }
 
         float act[rl::ACTION_DIM];
         rl::mlp_forward(obs, act);
@@ -149,14 +198,15 @@ int main() {
             if (!std::isfinite(act[i])) finite = false;
             if (std::fabs(act[i]) > amax) { amax = std::fabs(act[i]); amax_idx = i; }
         }
-        const bool bounded = amax <= 1.0f;
+        const float clip = rl::current_action_clip();
+        const bool bounded = amax < clip;
         printf("\n  nominal 站姿前向自检（变体 %d, %s）：\n", last_vid, w.name);
         printf("    obs = 单位四元数 + 全关节在 DEFAULT_POSE + 零速 + 零指令\n");
         for (int i = 0; i < rl::ACTION_DIM; i++)
             printf("    a[%2d] = %+.6f\n", i, act[i]);
-        printf("    有限值 %s ；max|a| = %.6f（idx=%d）%s\n",
+        printf("    有限值 %s ；max|a| = %.6f（idx=%d）%s（clip ±%.2f）\n",
                finite ? "✅" : "❌", amax, amax_idx,
-               bounded ? "≤1 未饱和 ✅" : ">1 会饱和 ❌");
+               bounded ? "未饱和 ✅" : "触及 clip ❌", clip);
         all_ok = all_ok && finite && bounded;
     }
 

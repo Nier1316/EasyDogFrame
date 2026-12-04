@@ -67,6 +67,16 @@ namespace rl { namespace wt_dogurdf_demo45x2_s45_it8650 {
 #include "strategy/policy_test_ref_dogurdf_demo45x2_s45_it8650.h"
 } }  // namespace rl::wt_dogurdf_demo45x2_s45_it8650
 
+namespace rl { namespace wt_velocity_v2_s45_it5000 {
+#include "strategy/policy_weights_velocity_v2_s45_it5000.h"
+#include "strategy/policy_test_ref_velocity_v2_s45_it5000.h"
+} }  // namespace rl::wt_velocity_v2_s45_it5000
+
+namespace rl { namespace wt_velocity_v2_s52_it7350 {
+#include "strategy/policy_weights_velocity_v2_s52_it7350.h"
+#include "strategy/policy_test_ref_velocity_v2_s52_it7350.h"
+} }  // namespace rl::wt_velocity_v2_s52_it7350
+
 namespace rl {
 
 static const PolicyWeights kSmalllift = {
@@ -79,6 +89,7 @@ static const PolicyWeights kSmalllift = {
     "checkpoints_20260919_115617_smalllift_s45/iteration_9754.pkl",
     true, false,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // iteration_5350 = h52_s45_v4（宽摩擦 DR / 地形适应）—— 当前演示/稳定策略。
@@ -93,6 +104,7 @@ static const PolicyWeights k5350 = {
     "checkpoints_20260917_193400_h52_s45_v4/iteration_5350.pkl",
     true, true,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 static const PolicyWeights kStandturn = {
@@ -105,6 +117,7 @@ static const PolicyWeights kStandturn = {
     "checkpoints_20261002_110719_standstep_s4/iteration_10000.pkl",
     false, false,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // rw9_plain_v1.1_s4 / iteration_8001：上一版平地速度策略（plain，不含 HIM 估计器）。
@@ -120,6 +133,7 @@ static const PolicyWeights kRw9PlainV11S4 = {
     "checkpoints_20261015_181212_rw9_plain_v1.1_s4/iteration_8001.pkl",
     true, false,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // rw9_plain_v1.2_s4_hipy25 / iteration_9002：最新平地速度策略（plain，不含 HIM 估计器）。
@@ -135,6 +149,7 @@ static const PolicyWeights kRw9PlainV12S4Hipy25 = {
     "checkpoints_20261018_104932_rw9_plain_v1.2_s4_hipy25/iteration_9002.pkl",
     true, false,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // dogurdf_legacy_s4 / iteration_1500：2026-10-27 的 repro_s4_legacy 重现 run（stage 4 DR）。
@@ -155,6 +170,7 @@ static const PolicyWeights kDogurdfLegacyS4It1500 = {
     "checkpoints_20261027_195149_repro_s4_legacy/iteration_1500.pkl",
     true, false,
     1.0f, 1.0f,   // 观测通道 = RAW（训练时 ang_vel/joint_vel 未缩放）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // dogurdf_pace_stg4 / iteration_6503：2026-10-28 的 PACE 分阶段链（stage 1→4）终点。
@@ -183,6 +199,7 @@ static const PolicyWeights kDogurdfPaceStg4It6503 = {
     "checkpoints_20261028_071627_stg4_pace/iteration_6503.pkl",
     true, false,
     0.25f, 0.05f,   // 缩放观测通道（2026-10-22 之后的训练约定）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // dogurdf_pace_s45 / iteration_6800：**从上面的 pace_stg4/6503 直接续训**的 run
@@ -217,6 +234,7 @@ static const PolicyWeights kDogurdfPaceS45It6800 = {
     "checkpoints_20261028_162903_pace_s45/iteration_6800.pkl",
     true, true,
     0.25f, 0.05f,   // 缩放观测通道（2026-10-22 之后的训练约定，与变体 6 相同）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
 
 // dogurdf_demo45x2_s45 / iteration_8650：2026-11-24 的**部署 demo 链**
@@ -266,7 +284,68 @@ static const PolicyWeights kDogurdfDemo45X2S45It8650 = {
     "checkpoints_20261124_062358_stg4.5_demo45x2/iteration_8650.pkl",
     true, true,
     0.25f, 0.05f,   // 缩放观测通道（2026-10-22 之后的训练约定，与变体 6/7 相同）
+    nullptr, 1.0f,   // 无 HIM（obs[0:3] 恒 0）；部署 action clip 1.0（历史约定）
 };
+
+// ============================================================================
+//  velocity_v2 + HIM（2026-12-03/04，RL_Train Stable 基线）
+//  共同约定（RL_Train/code/baselines/velocity_v2_s4{5,52}_v1.json）：
+//   · actor obs 64 / action 16，缩放观测通道 0.25 / 0.05（与变体 6~8 相同）；
+//   · **HIM 6×53 速度估计器写 obs[0:3]**（训练 --him），部署由 MotionController 在线前向；
+//   · nominal 0/−0.03/−0.116、Kp/Kd 250/4、action_scale 0.25、wheel_vel_scale 12.5；
+//   · 部署 action clip 2.5（= sim2sim / 物理探针 --action_limit 2.5 验收条件）；
+//   · 零指令驻停训练过（零指令漂移 ~0.01~0.03 m/s）⇒ 不需要 -0.05 的 cmd_bias_vx。
+//  权重由 tool/export_policy.py 从 weights/velocity_v2_*.pkl 导出（含 HIM 与闭环序列参考），
+//  导出时已与训练侧 him_runtime.HIMVelocityRuntime + flax actor 逐步比对（误差 < 1e-5）。
+// ============================================================================
+
+#define RL_HIM_WEIGHTS(NS)                                                   \
+    { NS::HIM_W0, NS::HIM_B0, NS::HIM_W1, NS::HIM_B1, NS::HIM_WH, NS::HIM_BH, \
+      NS::REF_HIM_HIST, NS::REF_HIM_VEL, NS::REF_SEQ_LEN,                     \
+      NS::REF_SEQ_OBS, NS::REF_SEQ_ACTION }
+
+static const HimWeights kHimVelocityV2S45It5000 = RL_HIM_WEIGHTS(wt_velocity_v2_s45_it5000);
+static const HimWeights kHimVelocityV2S52It7350 = RL_HIM_WEIGHTS(wt_velocity_v2_s52_it7350);
+
+// 变体 9：velocity_v2_s45_v1 / iteration_5000（Stage 1→4.5 全向速度，平地 + Perlin 崎岖地 + 全套 DR）。
+//   17 指令探针：平地 RMSE (vx,vy,wz) = (0.041, 0.020, 0.030)，崎岖地 17/17 存活。**未训练台阶**。
+//   SHA256 04b3d7bb…629eee（weights/velocity_v2_s45_v1_it5000.pkl）。
+static const PolicyWeights kVelocityV2S45It5000 = {
+    wt_velocity_v2_s45_it5000::ACTOR_W0, wt_velocity_v2_s45_it5000::ACTOR_B0,
+    wt_velocity_v2_s45_it5000::ACTOR_W1, wt_velocity_v2_s45_it5000::ACTOR_B1,
+    wt_velocity_v2_s45_it5000::ACTOR_W2, wt_velocity_v2_s45_it5000::ACTOR_B2,
+    wt_velocity_v2_s45_it5000::ACTOR_WO, wt_velocity_v2_s45_it5000::ACTOR_BO,
+    wt_velocity_v2_s45_it5000::REF_OBS,  wt_velocity_v2_s45_it5000::REF_ACTION,
+    "velocity_v2_s45_v1/iteration_5000",
+    "checkpoints_20261203_020329_velocity_v2_s45/iteration_5000.pkl",
+    true, true,
+    0.25f, 0.05f,
+    &kHimVelocityV2S45It5000, 2.5f,
+};
+
+// 变体 10：velocity_v2_s52_v1 / iteration_7350（Stage 5.2：0~15 cm 上台 + 台面驻停 + 平稳下台，17 cm 裕度）。
+//   严格探针（500 Hz 原生 MuJoCo + 全套 DR）：≤15 cm 18/20，≤17 cm 19/24，通过项非轮接触 0 N。
+//   上 13~15 cm 推 vx 0.50~0.60 m/s 最顺；下台 0.30~0.60 m/s。
+//   ⚠ 上述探针每场景只跑 1 个 DR 种子；8 种子 sim2sim 复测（含部署链路仿真：腿速反馈 ±3 rad/s
+//     饱和、轮速低通/钳位）15 cm 上下台仅 0~4/8 成功，下台仍会前大腿跪地
+//     （RL_Train/code/reports/stage52_7350_multiseed_robustness.json）⇒ 仅供吊绳/扶持下试验。
+//   ⚠ 平地全向跟踪弱于变体 9：wz=0.5 rad/s 实测仅 ~0.06 rad/s（小角速度偏航死区），
+//     vx=-0.5 实测 -0.34 m/s；不需要上台阶时用变体 9。
+//   SHA256 307b4996…1d57f0（weights/velocity_v2_s52_v1_it7350.pkl）。
+static const PolicyWeights kVelocityV2S52It7350 = {
+    wt_velocity_v2_s52_it7350::ACTOR_W0, wt_velocity_v2_s52_it7350::ACTOR_B0,
+    wt_velocity_v2_s52_it7350::ACTOR_W1, wt_velocity_v2_s52_it7350::ACTOR_B1,
+    wt_velocity_v2_s52_it7350::ACTOR_W2, wt_velocity_v2_s52_it7350::ACTOR_B2,
+    wt_velocity_v2_s52_it7350::ACTOR_WO, wt_velocity_v2_s52_it7350::ACTOR_BO,
+    wt_velocity_v2_s52_it7350::REF_OBS,  wt_velocity_v2_s52_it7350::REF_ACTION,
+    "velocity_v2_s52_v1/iteration_7350",
+    "checkpoints_20261204_134254_velocity_v2_s52_uniform/iteration_7350.pkl",
+    true, true,
+    0.25f, 0.05f,
+    &kHimVelocityV2S52It7350, 2.5f,
+};
+
+#undef RL_HIM_WEIGHTS
 
 const PolicyWeights& PolicyOf(int id) {
     switch (id) {
@@ -279,6 +358,8 @@ const PolicyWeights& PolicyOf(int id) {
         case POLICY_DOGURDF_PACE_STG4_6503:       return kDogurdfPaceStg4It6503;
         case POLICY_DOGURDF_PACE_S45_6800:        return kDogurdfPaceS45It6800;
         case POLICY_DOGURDF_DEMO45X2_S45_8650:    return kDogurdfDemo45X2S45It8650;
+        case POLICY_VELOCITY_V2_S45_5000:         return kVelocityV2S45It5000;
+        case POLICY_VELOCITY_V2_S52_7350:         return kVelocityV2S52It7350;
         default:                                  return PolicyOf(POLICY_VARIANT);   // 越界 → 编译期默认
     }
 }
@@ -288,13 +369,7 @@ static int g_variant = POLICY_VARIANT;   // 默认 = 编译期设置（policy_va
 int PolicyVariant() { return g_variant; }
 
 void SetPolicyVariant(int id) {
-    if (id == POLICY_SMALLLIFT_9754 || id == POLICY_STANDTURN_10000 ||
-        id == POLICY_H52S45_V4_5350 || id == POLICY_RW9_PLAIN_V11_S4_8001 ||
-        id == POLICY_RW9_PLAIN_V12_S4_HIPY25_9002 ||
-        id == POLICY_DOGURDF_LEGACY_S4_1500 ||
-        id == POLICY_DOGURDF_PACE_STG4_6503 ||
-        id == POLICY_DOGURDF_PACE_S45_6800 ||
-        id == POLICY_DOGURDF_DEMO45X2_S45_8650)
+    if (id >= 0 && id < POLICY_VARIANT_COUNT)
         g_variant = id;
 }
 

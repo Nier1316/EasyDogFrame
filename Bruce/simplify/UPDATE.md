@@ -2,6 +2,29 @@
 
 ---
 
+## 2026-12-04 | velocity_v2 + HIM 策略接入（变体 9 / 10）与部署安全加固
+
+### 新增
+- 变体 9 `velocity_v2_s45_v1/iteration_5000`（全向速度基线）、变体 10 `velocity_v2_s52_v1/iteration_7350`（Stage 5 上下台阶）；
+  权重副本 `weights/velocity_v2_*.pkl`（SHA256 与 RL_Train `checkpoints/baselines/` 一致）。
+- `include/strategy/him_estimator.h`：HIM 6×53 → 318→128→64→3 在线前向，先压栈再估计、写回 obs[0:3]（与训练一致）。
+- `tool/export_policy.py`：带 `estimator_params` 的 checkpoint 自动导出 HIM 权重 + 单次/8 步闭环参考，
+  导出时与训练侧 `him_runtime` + flax actor 逐步比对（误差 < 1e-5）；旧 checkpoint 导出结果逐字节不变。
+- `bin/policy_selftest`：逐变体 action clip、HIM 单次前向与闭环序列回归。
+
+### 修改
+- `PolicyWeights` 增加 `him` / `action_clip`（变体 0~8 = nullptr / 1.0，行为不变；9/10 = HIM / 2.5）。
+- `MotionController::rlStep`：HIM 写 obs[0:3]；轮速目标钳位 ±13.5 rad/s（防实测越过 15 rad/s 自动急停）；
+  动作非有限值急停；IMU 超过 200 ms 无新四元数急停；`lastFault()` 给出急停原因；新增 `blendTo()`。
+- Example37：IMU 在**使能电机前**检查（打不开/1 s 无数据直接退出）；`RL_POLICY=<id>` 运行时选变体（默认仍为 8）；
+  HIM 变体不加 `cmd_bias_vx`，进 RL 前 1.5 s 过渡到 DEFAULT_POSE（`RL_PRE_BLEND=0` 关闭）。
+- `float_to_uint`：NaN 防护 + 输入/输出饱和钳位（消除负数/NaN 转 unsigned 的未定义行为与 31 位上界翻转）。
+- `XboxController`：手柄断连时摇杆/按键状态清零（原先锁死断连前的推杆值）。
+- `main.cpp`：RL 示例未加载 `dmcan_fastdispatch.so` 时醒目告警（请用 `./run.sh`）。
+
+### 已知限制
+- 变体 10 多种子鲁棒性不足：sim2sim 8 个 DR 种子下 15 cm 上下台 0~4/8 成功；只能吊绳/扶持试验。
+
 ## 2026-06-07 | 电机标定系统
 
 ### 新增

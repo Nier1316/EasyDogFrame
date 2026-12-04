@@ -4,12 +4,12 @@
 // ---- RL 示例（25 策略控制 / 30 链路验证 / 36 站立 / 37 遥操作 / 51-53 流程）的权重来源 ----
 // 多套策略权重**同时编译进程序**（见 policy_set.cpp），均由 tool/export_policy.py 从
 // weights/*.pkl 导出。示例在进入 RL 前用 rl::SetPolicyVariant() 选自己那一套：
-//   Example37 → POLICY_RW9_PLAIN_V12_S4_HIPY25_9002（最新平地速度）；
+//   Example37 → POLICY_DOGURDF_DEMO45X2_S45_8650（默认；RL_POLICY=9/10 选 velocity_v2 HIM 变体）；
 //   Example61 → POLICY_STANDTURN_10000（站立/原地转向）。
-//   最新平地速度策略 = rw9_plain_v1.2_s4_hipy25/iteration_9002，
-//   plain 不含 HIM；仅训练过平地，不得用于楼梯/崎岖地面。
+//   HIM 变体（9/10）只有走 MotionController（Ex37/Ex61）才会在线估计 obs[0:3]；
+//   Example25/36 等手写循环不跑 HIM，不要给它们选 HIM 变体。
 // 换权重流程：export_policy.py（--ckpt 指定，--out-weights 指定变体头）→ 重新编译 →
-// 跑 Example30 做 MLP 数值回归门（同时核对全部九套 REF_OBS/REF_ACTION）。
+// 跑 Example30 做 MLP 数值回归门（同时核对全部 REF_OBS/REF_ACTION；HIM 闭环跑 bin/policy_selftest）。
 #include "app/examples/ex_rl.h"
 #include "app/examples_common.h"
 #include "motion/motion_controller.h"
@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 #include <thread>
 #include <chrono>
 #include <ctime>
@@ -263,12 +264,13 @@ void Example25_RLPolicyControl() {
 // 纯 CPU，不初始化 CAN、不使能电机。
 void Example30_RLPolicyLinkTest() {
     printf("\n========== 示例 30：RL 策略链路离线验证 ==========\n");
-    printf("[INFO] 不碰 CAN。全部九套权重各用 REF_OBS(64) 跑 mlp_forward，对比 REF_ACTION(16)。\n");
+    printf("[INFO] 不碰 CAN。全部十一套权重各用 REF_OBS(64) 跑 mlp_forward，对比 REF_ACTION(16)。\n");
 
     // 1) MLP 前向 vs 参考输出（九套变体都验：0=9754 / 1=10000 / 2=5350 / 3=8001 /
-    //    4=9002 / 5=1500_legacy / 6=pace_stg4_6503 / 7=pace_s45_6800 / 8=demo45x2_s45_8650）
+    //    4=9002 / 5=1500_legacy / 6=pace_stg4_6503 / 7=pace_s45_6800 / 8=demo45x2_s45_8650 /
+    //    9=velocity_v2_s45_5000 / 10=velocity_v2_s52_7350）
     bool all_ok = true;
-    for (int vid = rl::POLICY_SMALLLIFT_9754; vid <= rl::POLICY_DOGURDF_DEMO45X2_S45_8650; vid++) {
+    for (int vid = rl::POLICY_SMALLLIFT_9754; vid < rl::POLICY_VARIANT_COUNT; vid++) {
         const rl::PolicyWeights& w = rl::PolicyOf(vid);
         rl::SetPolicyVariant(vid);
 
@@ -293,7 +295,7 @@ void Example30_RLPolicyLinkTest() {
         }
     }
     printf("\n    %s\n", all_ok
-        ? "  [OK] 九套 MLP 权重与网络结构均正确"
+        ? "  [OK] 全部 MLP 权重与网络结构均正确（HIM 闭环见 bin/policy_selftest）"
         : "  [FAIL] 权重/结构有问题，需用 tool/export_policy.py 重新导出");
 
     // 恢复编译期默认变体，避免影响本示例后续（观测样本）与同进程其它逻辑
@@ -1164,30 +1166,44 @@ void Example36_RLStandLoop() {
 }
 
 // ================= 示例 37：RL 遥操作（手柄前进/后退） =================
-// 策略：运行时强制 dogurdf_demo45x2_s45 / iteration_8650（变体 8，可前进、地形适应）
-//       —— 当前**部署/演示**策略；与全局默认 POLICY_VARIANT 无关。
+// 策略：默认仍为 dogurdf_demo45x2_s45 / iteration_8650（变体 8，现场验证过的部署策略）；
+//       环境变量 RL_POLICY=<id> 覆盖：RL_POLICY=9 = velocity_v2 全向速度基线（HIM），
+//       RL_POLICY=10 = Stage 5 上下台阶（HIM，⚠ 多种子鲁棒性未达标，见下）。
+//       与全局默认 POLICY_VARIANT 无关。
 // 与 Example36 相同（起立 DEFAULT_POSE + q 优雅退出 + 诊断 + 软限位），
 // 差别：加入 Xbox 手柄实时给速度命令。
-//   左摇杆 Y 上推 = +vx 前进 / 下推 = -vx 后退（量程 ±1.0 m/s）
-//   右摇杆 X 左推 = +wz 左转（量程 ±1.0 rad/s）
+//   左摇杆 Y 上推 = +vx 前进 / 下推 = -vx 后退
+//   右摇杆 X 左推 = +wz 左转
 //   B/START 键优雅趴下；q 键优雅退出（失能轮 + 腿回位）；Ctrl+C 硬急停。
-//   向前溜车抵消 CMD_BIAS_VX 仍叠加在 cmd[0]，手柄中位时站住不溜。
+//   旧变体（0~8）仍叠加 CMD_BIAS_VX=-0.05；HIM 变体训练过零指令驻停，不加偏置。
 void Example37_RLTeleopControl() {
     printf("\n========== Example 37: RL 遥操作（手柄，走 MotionController） ==========\n");
 
-    // 2026-11-26：切到 **dogurdf_demo45x2_s45 / iteration_8650（变体 8）** ——
-    //   它是部署 demo 链（scripts/train_demo_stage45.sh，RUN_PREFIX=demo45x2）从用户验收
-    //   基线 stance_s1_v1/1500 走完 stage 2→3→4→4.5 的终点（累计 7204 iter）；stage 4.5
-    //   = stage-4 全部参数 DR + 整图连续 Perlin 崎岖地。观测通道与变体 6/7 相同，是
-    //   **缩放版**（ang_vel ×0.25、joint_vel/轮速 ×0.05），由 PolicyWeights 的逐变体系数在
-    //   build_observation 内自动施加，本示例无需额外处理。
-    //   上一版是 dogurdf_pace_s45 / iteration_6800（变体 7，从 6503 只续训 297 iter）。
-    // 本示例**显式钉住**该变体（与全局默认 POLICY_VARIANT 解耦），避免默认值变动悄悄改掉部署策略；
-    // 若要跟随编译期默认，改成 rl::SetPolicyVariant(POLICY_VARIANT) 即可。
-    rl::SetPolicyVariant(rl::POLICY_DOGURDF_DEMO45X2_S45_8650);
-    printf("[策略] %s（%s，%s）\n", rl::CurrentPolicy().name,
+    // 2026-12-04：新增 HIM 变体 9/10（velocity_v2，HIM 前向 / clip 2.5 / 轮速钳位由
+    //   MotionController + PolicyWeights 自动处理），但**默认仍钉住变体 8**：
+    //   变体 10 在 sim2sim 8 个 DR 种子 + 部署链路仿真下 15 cm 上下台仅 0~4/8 成功
+    //   （RL_Train/code/reports/stage52_7350_multiseed_robustness.json），不宜直接作为默认。
+    //   现场试验用 RL_POLICY=9 / RL_POLICY=10 显式选择（非法 id 忽略并保持默认）。
+    int policy_id = rl::POLICY_DOGURDF_DEMO45X2_S45_8650;
+    if (const char* env = std::getenv("RL_POLICY")) {
+        char* end = nullptr;
+        const long v = std::strtol(env, &end, 10);
+        if (end != env && *end == '\0' && v >= 0 && v < rl::POLICY_VARIANT_COUNT)
+            policy_id = (int)v;
+        else
+            printf("[WARN] RL_POLICY=%s 非法（合法 0..%d），使用默认变体 %d\n",
+                   env, rl::POLICY_VARIANT_COUNT - 1, policy_id);
+    }
+    rl::SetPolicyVariant(policy_id);
+    const bool him_policy = rl::CurrentPolicy().him != nullptr;
+    if (policy_id == rl::POLICY_VELOCITY_V2_S52_7350)
+        printf("\033[1;33m[⚠ 注意] 变体 10（Stage 5 台阶）多种子仿真鲁棒性未达标：上台阶务必吊绳/有人扶，"
+               "先平地、再 5/8 cm，逐级加高。\033[0m\n");
+    printf("[策略] 变体 %d：%s（%s，%s，%s，action clip ±%.2f）\n", policy_id, rl::CurrentPolicy().name,
            rl::CurrentPolicy().has_forward_vx ? "可前进" : "⚠ 不支持前进",
-           rl::CurrentPolicy().terrain_trained ? "地形适应" : "仅平地，勿用于楼梯/崎岖地面");
+           rl::CurrentPolicy().terrain_trained ? "地形适应" : "仅平地，勿用于楼梯/崎岖地面",
+           him_policy ? "HIM 速度估计 ON" : "无 HIM",
+           rl::current_action_clip());
     printf("[INFO] 50 Hz RL 循环。左摇杆=前进/后退，右摇杆=转向，B/START=趴下，q=优雅退出。\n\n");
 
     const int HZ = 50;
@@ -1202,6 +1218,26 @@ void Example37_RLTeleopControl() {
     thread_mgr.start_thread("motor_receive");
     thread_mgr.start_thread("motor_send");
     sleep(1);
+
+    // IMU（**必需**，2026-12-04 起在使能电机之前检查）：
+    //   旧流程先使能 16 电机、再开 IMU，打开失败只打印 WARN 照常起立进 RL —— 此时 quat 恒
+    //   (1,0,0,0) ⇒ proj_grav_z 恒 -1 ⇒ 跌倒急停永远不触发，翻车也不会停机。
+    //   现在：打不开、或 1 s 内收不到有效四元数，直接退出，电机从未使能。
+    ImuDevice imu;
+    imu.SetMount(ImuMount::Z_DOWN_X);
+    bool imu_ok = imu.Initialize("/dev/ttyUSB0", 115200);
+    for (int i = 0; imu_ok && i < 100 && imu.QuatAgeMs() < 0; i++) usleep(10000);
+    if (!imu_ok || imu.QuatAgeMs() < 0 || imu.QuatAgeMs() > 200) {
+        printf("[ERROR] IMU 不可用（%s，quat age=%lld ms）——拒绝使能电机，退出。\n",
+               imu_ok ? "已打开但无有效四元数" : "串口打开失败",
+               (long long)imu.QuatAgeMs());
+        imu.Shutdown();
+        thread_mgr.stop_thread("motor_receive");
+        thread_mgr.stop_thread("motor_send");
+        motor_mgr.Stop();
+        return;
+    }
+    printf("[INFO] IMU 就绪（quat age=%lld ms）\n", (long long)imu.QuatAgeMs());
 
     // 预写固件模式：腿 IMPEDANCE + 轮 SPEED（固件阻抗忽略 vel_des，轮速度控制走 SPEED）
     // 轮 0 速弱增益预置（软启动，假速度偏移窗口内力矩小）；腿由 sendInterpFrame PD 接管。
@@ -1219,28 +1255,24 @@ void Example37_RLTeleopControl() {
             motor_mgr.EnableMotor(cp, mi);
     usleep(200000);
 
-    // IMU（可选）
-    ImuDevice imu;
-    imu.SetMount(ImuMount::Z_DOWN_X);
-    bool imu_ok = imu.Initialize("/dev/ttyUSB0", 115200);
-    if (!imu_ok)
-        printf("[WARN] IMU 打开失败，gyro/quat 用默认值（机器人会失控，务必急停）\n");
-
     // 手柄速度命令（对齐 sim2sim.py GamepadReader；未连接时 cmd 保持 bias 站立）
     XboxController controller;
     bool pad_ok = controller.Initialize();
     if (!pad_ok)
-        printf("[WARN] 手柄未连接，cmd 保持向后 bias 站立；接入后需重启生效\n");
+        printf("[WARN] 手柄未连接，cmd 保持站立；接入后需重启生效\n");
 
     // ---- 运控层：起立到 DEFAULT_POSE + RL 循环 ----
     MotionController motion;
     MotionController::Config mcfg;
     mcfg.hz          = HZ;
-    mcfg.max_vx      = 0.7f;   // 移动量程（用户 2026-08-30：vx 保持 0.5 保守）
+    mcfg.max_vx      = 0.7f;   // 移动量程（用户 2026-08-30：vx 保持 0.5 保守）；HIM 变体爬 13~15 cm 需推到 0.5~0.6
     mcfg.max_wz      = 0.7f;   // 转向量程（用户 2026-08-30 满推改回 1.0 = 训练上限）
-    mcfg.cmd_bias_vx = -0.05f;  // 抵消策略 wheel action 正向偏置（与 Example36 的 CMD_BIAS_VX 对齐）
+    // 抵消旧策略 wheel action 正向偏置（与 Example36 的 CMD_BIAS_VX 对齐）。
+    // HIM 变体（velocity_v2）专门训练过零指令驻停，喂 -0.05 会让它在静止时持续收到后退指令。
+    mcfg.cmd_bias_vx = him_policy ? 0.0f : -0.05f;
+    mcfg.imu_timeout_ms = 200;  // IMU 断链 200 ms 即急停（HWT606 100 Hz，正常 age < 20 ms）
     motion.setConfig(mcfg);
-    motion.init(motor_mgr, imu_ok ? &imu : nullptr);
+    motion.init(motor_mgr, &imu);
 
     printf("[INFO] 起立中（10s）...\n");
     if (!motion.standTo(rl::stand_pose(), 10.0f, []() { return g_rl_stop != 0; })) {
@@ -1255,6 +1287,28 @@ void Example37_RLTeleopControl() {
         motor_mgr.Stop();
         printf("[INFO] Example37 完成（起立中止）\n");
         return;
+    }
+    // HIM 变体：起立姿态 stand_pose()（460 mm，calf −0.33）与策略 nominal DEFAULT_POSE
+    //   （520 mm，calf −0.116）差 ~12°。直接进 RL 时第 0 拍 Kp 200→250、Kd 20→4，四膝同时
+    //   猛蹬一下；这里仍用起立 PD 花 1.5 s 平滑过渡到 DEFAULT_POSE 再进 RL（训练 episode
+    //   也是从 nominal 附近开始）。blendTo 不改写回位起点。RL_PRE_BLEND=0 可关闭；旧变体不做。
+    const char* pre_blend_env = std::getenv("RL_PRE_BLEND");
+    const bool pre_blend = him_policy && !(pre_blend_env && std::strcmp(pre_blend_env, "0") == 0);
+    if (pre_blend) {
+        printf("[INFO] 过渡到策略 nominal 姿态 DEFAULT_POSE（1.5s）...\n");
+        if (!motion.blendTo(rl::DEFAULT_POSE, 1.5f, []() { return g_rl_stop != 0; })) {
+            printf("[WARN] 过渡被中止，直接失能退出\n");
+            signal(SIGINT, SIG_DFL);
+            DisableRlFrictionFF(motor_mgr);
+            motion.emergencyStop();
+            imu.Shutdown();
+            controller.Shutdown();
+            thread_mgr.stop_thread("motor_receive");
+            thread_mgr.stop_thread("motor_send");
+            motor_mgr.Stop();
+            printf("[INFO] Example37 完成（过渡中止）\n");
+            return;
+        }
     }
     printf("[INFO] 起立完成，进入 RL 遥操作循环\n");
 
@@ -1324,9 +1378,9 @@ void Example37_RLTeleopControl() {
             S2RDataset::inst().SetCmd(cmd);
         }
 
-        // 1) RL 一步（读状态→obs→推理→下发→跌倒检测）
+        // 1) RL 一步（读状态→obs→[HIM]→推理→下发→跌倒/IMU 断链/NaN 检测）
         if (!motion.rlStep()) {
-            printf("[WARN] 跌倒检测触发 (proj_grav_z=%.2f)，急停\n", motion.lastGravZ());
+            printf("[WARN] RL 急停：%s\n", motion.lastFault());
             break;
         }
 
@@ -1339,8 +1393,8 @@ void Example37_RLTeleopControl() {
             LOG(LogCat::RL, "[RL %4d] cmd(%+.1f,%+.1f,%+.1f) aW[%+.2f %+.2f %+.2f %+.2f] tauW[%+.2f %+.2f %+.2f %+.2f]\n",
                 step, cmd[0], cmd[1], cmd[2],
                 a[12], a[13], a[14], a[15], tw[0], tw[1], tw[2], tw[3]);
-            LOG(LogCat::IMU, "  pgr(%+.3f,%+.3f,%+.3f) av(%+.2f,%+.2f,%+.2f)\n",
-                obs[6], obs[7], obs[8], obs[3], obs[4], obs[5]);
+            LOG(LogCat::IMU, "  pgr(%+.3f,%+.3f,%+.3f) av(%+.2f,%+.2f,%+.2f) him_v(%+.2f,%+.2f,%+.2f)\n",
+                obs[6], obs[7], obs[8], obs[3], obs[4], obs[5], obs[0], obs[1], obs[2]);
             fflush(stdout);
         }
 
@@ -2755,7 +2809,7 @@ void Example61_RLStandTurnTeleop() {
 
         // 4) RL 一步
         if (!motion.rlStep()) {
-            printf("[WARN] 跌倒检测触发 (proj_grav_z=%.2f)，急停\n", motion.lastGravZ());
+            printf("[WARN] RL 急停：%s\n", motion.lastFault());
             break;
         }
 

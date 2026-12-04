@@ -79,6 +79,12 @@ public:
     void GetQuat(float& w, float& x, float& y, float& z) const;
 
     /**
+     * @brief 距最近一帧有效四元数（0x59，校验通过）的毫秒数；从未收到过返回 -1。
+     *        串口拔线/卡死时 GetQuat 只会静默返回最后一帧，调用方须用它判断断链（2026-12-04）。
+     */
+    int64_t QuatAgeMs() const;
+
+    /**
      * @brief 写寄存器配置（RSW/RRATE/AXIS6/BAUD），返回是否全部成功。
      *        修改 BAUD 会令模块切换波特率，调用后需用新波特率重新 Initialize。
      */
@@ -104,6 +110,7 @@ private:
     mutable std::mutex m_mutex;
     float m_gyro[3] = {0.0f, 0.0f, 0.0f};
     float m_quat[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+    std::atomic<int64_t> m_last_quat_ms{-1};   // 最近有效四元数的单调时钟时间戳（ms），-1 = 从未收到
 
     ImuMount m_mount = ImuMount::Z_UP;
 };

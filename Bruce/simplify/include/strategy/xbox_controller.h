@@ -178,10 +178,13 @@ inline void XboxController::Poll() {
             }
 
             case SDL_CONTROLLERDEVICEREMOVED:
-                printf("[XboxController] Controller disconnected\n");
+                printf("[XboxController] Controller disconnected —— 摇杆/按键状态清零（指令归 0）\n");
                 SDL_GameControllerClose(controller_);
                 controller_ = nullptr;
-                break;
+                // 2026-12-04：断连后 Poll() 直接 return，不清零会把断连前的推杆值永久锁住
+                // （例如爬台途中 vx=+0.5 时手柄没电 ⇒ 机器人持续前冲）。
+                state_ = XboxState{};
+                return;
         }
     }
 }

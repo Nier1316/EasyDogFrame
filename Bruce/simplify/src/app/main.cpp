@@ -95,6 +95,16 @@ int main(int argc, char** argv) {
             // 安全闸：会使能电机的示例先给 3 秒反悔窗口（热键误触/看错编号时能救回来）。
             //   跳过：EXAMPLE_YES=1；远程/自动化场景请显式设置。
             const bool motor_enabling = (n == 25 || n == 36 || n == 37 || n == 62);
+            // 2026-12-04：RL 示例检查 dmcan_fastdispatch 垫片（run.sh 自动 LD_PRELOAD）。
+            //   未加载时 SDK 每 ~77~100 ms 才批量投递一次回帧（~13 Hz），50 Hz 观测里
+            //   关节状态大多是陈旧帧，HIM 6 帧速度估计与爬台动态都会失真。
+            if (motor_enabling && n != 62) {
+                const char* (*dmcan_marker)() =
+                    (const char* (*)())dlsym(RTLD_DEFAULT, "dsh_dmcan_fastdispatch_marker");
+                if (!dmcan_marker)
+                    printf("\033[1;33m[⚠ 警告] 未加载 bin/dmcan_fastdispatch.so：CAN 回帧会退化为"
+                           " ~13 Hz 攒批，RL 观测/HIM 速度估计失真。请用 ./run.sh %d 启动。\033[0m\n", n);
+            }
             if (motor_enabling && !getenv("EXAMPLE_YES")) {
                 printf("[⚠ 安全] Example%d 会**使能电机**，3 秒后开始 —— Ctrl+C 可取消"
                        "（自动场景设 EXAMPLE_YES=1 跳过）\n", n);

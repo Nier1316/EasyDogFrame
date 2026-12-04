@@ -77,6 +77,12 @@ constexpr float WHEEL_CMD_DEADZONE  = 0.5f;  // ⚠ 已弃用（门控取代）�
 //   rad/s，033222 日志后轮持续前转溜车），死区 0.5 挡不住；真机固件速度环会精确执行成
 //   物理转。只有明确要移动才放开轮控。cmd 含 CMD_BIAS_VX（-0.05）< 阈值，站立正确锁轮。
 constexpr float WHEEL_CMD_MOVE_THR  = 0.1f;  // 移动/静止判定阈值
+// WHEEL_CMD_LIMIT：下发给固件速度环的轮速目标钳位 (rad/s)。2026-12-04 引入。
+//   MotorManager 在**实测**轮速 > WHEEL_ESTOP_VEL(15 rad/s) 时自动急停制动。action clip
+//   放开到 2.5（velocity_v2 变体）后 WHEEL_VEL_SCALE·a 可达 ±31.25 rad/s，爬台单轮腾空时会
+//   直接把轮速顶过 15 触发急停锁轮；留 10% 余量钳到 ±13.5（≈1.5 m/s 线速，远高于 0.5 m/s 巡航）。
+//   旧变体 clip 1.0 ⇒ 最大 12.5 rad/s < 13.5，行为不变。
+constexpr float WHEEL_CMD_LIMIT     = 13.5f;
 
 // ---- 常量数组（定义见 rl_controller.cpp）----
 // （DEFAULT_POSE / CONV_A / CONV_B / urdf 转换已移至 strategy/sim2real_conv）

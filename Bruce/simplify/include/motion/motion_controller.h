@@ -15,6 +15,7 @@
 #include <functional>
 #include "motor/motor_manager.h"
 #include "strategy/imu_device.h"
+#include "strategy/him_estimator.h"
 
 class MotionController {
 public:
@@ -26,6 +27,9 @@ public:
         float max_vx         = 1.0f;  // 命令 vx 量程（手柄映射用）
         float max_wz         = 1.0f;  // 命令 wz 量程
         float cmd_bias_vx    = 0.0f;  // 向前溜车抵消偏置（叠加在 cmd[0]）
+        // IMU 断链超时（ms）：rlStep 发现超过此时长无新四元数即返回 false（急停）。
+        // HWT606 配置 100 Hz，正常 age < 20 ms。≤0 关闭该检查。（2026-12-04 引入）
+        int   imu_timeout_ms = 200;
     };
 
     /**
@@ -68,6 +72,14 @@ public:
     bool lieDown(float duration_s,
                  const std::function<bool()>& is_stopped = nullptr);
 
+    /**
+     * 从当前腿位插值到目标姿态（URDF 约定），**不改写** standTo 记录的回位起点。
+     * 用途：standTo(stand_pose) 之后、beginRL 之前把站高平滑过渡到 DEFAULT_POSE，
+     * 避免 RL 第 0 拍 Kp 200→250 / Kd 20→4 时膝关节 ~12° 的阶跃。
+     */
+    bool blendTo(const float target_urdf[12], float duration_s,
+                 const std::function<bool()>& is_stopped = nullptr);
+
     // ============ RL 循环（50Hz 主循环单步，非阻塞） ============
 
     /** 初始化 RL 状态（last_action 清零、step 归零、记录 cmd 初值） */
@@ -97,6 +109,10 @@ public:
     const float* lastTauWheel() const; // [4]  最近一步轮扭矩（FL,FR,RL,RR）
     float lastGravZ() const;           // 最近一步 projected_gravity.z（跌倒检测判据）
     int   step() const;
+    /** rlStep 返回 false 的原因（跌倒 / IMU 断链 / 非有限值），未出错时为空串 */
+    const char* lastFault() const;
+    /** 最近一步 HIM 线速度估计 [3]（非 HIM 变体恒 0） */
+    const float* himVelocity() const;
 
 private:
     // 插值下发一轮（16 电机，腿 PD + 轮 0 扭矩）
@@ -112,6 +128,8 @@ private:
     float   last_obs_[64]    = {0.0f};
     float   tau_wheel_[4]    = {0.0f};
     float   wheel_v_lp_[4]   = {0.0f};  // 轮速目标一阶低通状态（SPEED 下发前平滑）
+    rl::HimEstimator him_;              // HIM 速度估计帧栈（仅 HIM 变体生效）
+    char    fault_[160]      = {0};     // 最近一次 rlStep 失败原因
     int     step_            = 0;
     bool    rl_active_       = false;
 };

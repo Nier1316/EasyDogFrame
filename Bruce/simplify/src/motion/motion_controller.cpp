@@ -110,10 +110,34 @@ bool MotionController::lieDown(float duration_s,
     return true;
 }
 
+bool MotionController::blendTo(const float target_urdf[12], float duration_s,
+                               const std::function<bool()>& is_stopped) {
+    if (!mm_ || !target_urdf) return false;
+    // 起点 = 当前实测腿位（真机指令角）；**不碰 start_pos_**，returnToStart 仍回到起立前姿态
+    float cur_pos[12], tgt_pos[12];
+    for (int leg = 0; leg < 4; leg++)
+        for (int j = 0; j < 3; j++)
+            cur_pos[leg * 3 + j] = mm_->GetStatus(leg, j + 1).position;
+    for (int i = 0; i < 12; i++)
+        tgt_pos[i] = rl::urdf_to_status(target_urdf[i], i);
+
+    const int hz = cfg_.hz > 0 ? cfg_.hz : 50;
+    int total = (int)(duration_s * hz);
+    if (total < 1) total = 1;   // 防 0/0 → NaN 目标
+    for (int f = 0; f <= total; f++) {
+        if (is_stopped && is_stopped()) return false;
+        sendInterpFrame(cur_pos, tgt_pos, (float)f / total);
+        usleep(1000000 / hz);
+    }
+    return true;
+}
+
 void MotionController::beginRL(const float init_cmd[3]) {
     for (int i = 0; i < 16; i++) last_action_[i] = 0.0f;
     for (int i = 0; i < 4; i++) wheel_v_lp_[i] = 0.0f;   // 轮速低通从 0 起步（起立期间轮 0 速）
     cmd_[0] = init_cmd[0]; cmd_[1] = init_cmd[1]; cmd_[2] = init_cmd[2];
+    him_.reset();          // HIM 帧栈清零（= 训练侧新 episode 的 reset_him_history_on_done）
+    fault_[0] = '\0';
     step_      = 0;
     rl_active_ = true;
 }
@@ -148,15 +172,34 @@ bool MotionController::rlStep() {
     float gyro[3] = {0.0f, 0.0f, 0.0f};
     float quat[4] = {1.0f, 0.0f, 0.0f, 0.0f};
     if (imu_) {
+        // 断链保护（2026-12-04）：串口拔线/卡死时 ImuDevice 只会静默保持最后一帧，
+        // 姿态冻结 ⇒ 跌倒判据永远不触发。超过 cfg_.imu_timeout_ms 无新四元数即急停。
+        const int64_t age = imu_->QuatAgeMs();
+        if (cfg_.imu_timeout_ms > 0 && (age < 0 || age > cfg_.imu_timeout_ms)) {
+            std::snprintf(fault_, sizeof(fault_), "IMU 断链：%lld ms 无新四元数（阈值 %d ms）",
+                          (long long)age, cfg_.imu_timeout_ms);
+            return false;
+        }
         imu_->GetGyro(gyro[0], gyro[1], gyro[2]);
         imu_->GetQuat(quat[0], quat[1], quat[2], quat[3]);
     }
 
-    // 4) 观测 -> 推理 -> 下发
+    // 4) 观测 -> [HIM 写 obs[0:3]] -> 推理 -> 下发
     rl::build_observation(gyro, quat, pos_policy, vel_policy,
                           last_action_, cmd_, step_, last_obs_);
+    // HIM 变体：先压入本帧 obs[3:56] 再估计，写回 obs[0:3]（与训练 ppo.py 调用顺序一致）。
+    // 旧变体 him == nullptr ⇒ 空操作，obs[0:3] 保持 build_observation 写的 0。
+    him_.apply(rl::CurrentPolicy().him, last_obs_);
     float action[16];
     rl::mlp_forward_clipped(last_obs_, action);
+    // 非有限值保护：传感器异常/权重损坏导致 NaN 时绝不下发（float_to_uint 对 NaN 是未定义行为）。
+    // obs / HIM 估计里的 NaN 会经 MLP 传播到 action，只查 action 即可。
+    for (int i = 0; i < 16; i++) {
+        if (!std::isfinite(action[i])) {
+            std::snprintf(fault_, sizeof(fault_), "策略输出非有限值（a[%d]=%f）", i, action[i]);
+            return false;
+        }
+    }
 
     float qt_p[16] = {0.0f}, qtv_p[16] = {0.0f};   // S2R：策略目标(urdf policy序) + 轮下发速度
     for (int cp = 0; cp < 4; cp++)
@@ -183,6 +226,9 @@ bool MotionController::rlStep() {
                 //   移动时策略轮 action 是真实意图，完整执行。
                 if (fabsf(cmd_[0]) < rl::WHEEL_CMD_MOVE_THR && fabsf(cmd_[2]) < rl::WHEEL_CMD_MOVE_THR)
                     cmd_v = 0.0f;
+                // 轮速目标钳位（防实测轮速越过 WHEEL_ESTOP_VEL 触发自动急停，见 rl_controller.h）
+                if (cmd_v >  rl::WHEEL_CMD_LIMIT) cmd_v =  rl::WHEEL_CMD_LIMIT;
+                if (cmd_v < -rl::WHEEL_CMD_LIMIT) cmd_v = -rl::WHEEL_CMD_LIMIT;
                 mm_->SendSpeed(cp, mi, cmd_v, rl::WHEEL_KVP, rl::WHEEL_KVI);
                 qtv_p[p] = cmd_v;                          // S2R 捕获轮下发速度
                 tau_wheel_[w_idx] = rl::WHEEL_KD * (cmd_v - vel_policy[p]);  // 诊断：预估速度环扭矩
@@ -213,9 +259,15 @@ bool MotionController::rlStep() {
     // 6) 跌倒检测：proj_grav_z 正常 ≈ -1（机体水平，重力朝下）；抬升到 > 阈值
     //    （机体严重倾斜/倾倒）判跌倒。正常返回 true 继续，跌倒返回 false。
     bool ok = last_obs_[8] <= cfg_.fall_pgr_z_thr;
+    if (!ok)
+        std::snprintf(fault_, sizeof(fault_), "跌倒检测：proj_grav_z=%.2f > %.2f",
+                      last_obs_[8], cfg_.fall_pgr_z_thr);
     step_++;
     return ok;
 }
+
+const char* MotionController::lastFault() const { return fault_; }
+const float* MotionController::himVelocity() const { return him_.velocity(); }
 
 void MotionController::emergencyStop() {
     if (!mm_) return;

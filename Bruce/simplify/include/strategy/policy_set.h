@@ -15,6 +15,8 @@
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_PACE_S45_6800);    // stage-4.5 pace 续训（缩放观测 0.25/0.05）
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_DEMO45X2_S45_8650);  // 部署 demo 链终点（stage-4.5，缩放观测 0.25/0.05）
 //      rl::SetPolicyVariant(rl::POLICY_STANDTURN_10000);          // 站立/原地转向
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S45_5000);     // velocity_v2 全向速度基线（HIM）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S52_7350);     // Stage 5 上下台阶 0~15 cm（HIM）
 //
 //  ⚠ 只在进入 RL 循环**之前**调用一次；运行中切换会让动作不连续。
 // ============================================================================
@@ -33,6 +35,28 @@ enum PolicyVariantId : int {
     POLICY_DOGURDF_PACE_STG4_6503 = 6,  // iteration_6503：pace stg4，stage-4 + **缩放观测（0.25/0.05）**速度策略
     POLICY_DOGURDF_PACE_S45_6800 = 7,   // iteration_6800：pace_s45（6503 续训到 stage-4.5 崎岖地），**缩放观测（0.25/0.05）**
     POLICY_DOGURDF_DEMO45X2_S45_8650 = 8,  // iteration_8650：demo45x2 部署链终点（stance_s1_v1 → stg2/3/4/4.5），**缩放观测（0.25/0.05）**
+    // ---- 2026-12-04：velocity_v2 + HIM 速度估计器（obs[0:3] = 估计线速度，不再恒 0）----
+    POLICY_VELOCITY_V2_S45_5000 = 9,    // velocity_v2_s45_v1/iteration_5000：全向速度基线（平地/崎岖地，HIM，clip 2.5）
+    POLICY_VELOCITY_V2_S52_7350 = 10,   // velocity_v2_s52_v1/iteration_7350：Stage 5 上下台阶 0~15 cm（HIM，clip 2.5）
+};
+
+constexpr int POLICY_VARIANT_COUNT = 11;   // 合法 id = 0 .. POLICY_VARIANT_COUNT-1
+
+/**
+ * HIM（Hybrid Internal Model）速度估计器权重：318 -> 128 -> 64 -> 3，ELU 隐藏层。
+ * 输入 = 6 帧 actor obs[3:56]（53 维/帧，index 0 = 最新帧，最新帧在前展平）；
+ * 输出 = 机体系线速度估计，写回 obs[0:3]（见 strategy/him_estimator.h）。
+ * 训练侧 encoder head 输出 3+16 维，latent 无人消费，导出时只保留前 3 列。
+ */
+struct HimWeights {
+    const float* w0; const float* b0;   // 318 -> 128
+    const float* w1; const float* b1;   // 128 -> 64
+    const float* wh; const float* bh;   // 64  -> 3
+    const float* ref_hist;              // [318] 离线回归输入
+    const float* ref_vel;               // [3]   离线回归期望输出
+    int          ref_seq_len;           // 闭环序列参考长度
+    const float* ref_seq_obs;           // [ref_seq_len][64] 原始观测（obs[0:3]=0）
+    const float* ref_seq_action;        // [ref_seq_len][16] HIM + actor + clip 后的期望动作
 };
 
 /** 一套完整的策略权重 + 元数据（不拥有内存，指向编译进程序的静态数组） */
@@ -58,6 +82,15 @@ struct PolicyWeights {
     // build_observation 先乘系数、再统一 clip ±100 —— 与训练侧同序。
     float        obs_ang_vel_scale;     // 1.0 = RAW（旧约定）；0.25 = 2026-10-22 后的缩放通道
     float        obs_joint_vel_scale;   // 1.0 = RAW；0.05 = 缩放通道（12 腿 + 4 轮全乘）
+
+    // ---- 2026-12-04 引入（变体 0~8 = nullptr / 1.0，行为逐位不变）----
+    // him：非空 = 该策略训练时 obs[0:3] 由 HIM 估计器写入（velocity_v2 --him），部署必须同样写入，
+    //      否则 actor 首层 obs[0:3] 那三列看到的是训练中从未出现的恒 0（13~15 cm 搭台后停推）。
+    // action_clip：部署时对策略输出的截断幅度。训练批路径只做 ±100 宽截断；sim2sim/探针
+    //      以 --action_limit 2.5 验收（腿偏置 ±0.625 rad，轮速 ±31.25 rad/s 再由轮速钳位兜底）。
+    //      旧变体按历史部署约定保持 1.0。
+    const HimWeights* him;
+    float        action_clip;
 };
 
 /** 取指定变体的权重表（id 越界时返回默认变体） */

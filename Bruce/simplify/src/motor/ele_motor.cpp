@@ -13,6 +13,7 @@
 // =====================================================================
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 
 // idx = can_port*4 + (motor_id-1)
@@ -371,7 +372,20 @@ float uint_to_float(int x_int, float x_min, float x_max, int bits) {
 unsigned int float_to_uint(float x, float x_min, float x_max, int bits){
     /// Converts a float to an unsigned int, given range and number of bits ///
     // 用 1u<<bits 做无符号移位，避免 bits=31 时 1<<31 的有符号整数溢出(UB)
+    // 2026-12-04：入口饱和钳位 + NaN 防护。原实现 x<x_min（负浮点转 unsigned）或 x 为 NaN
+    //   都是 C++ 未定义行为；超上界时结果超出 bits 位，被调用方 `>>24 & 0x7f` 等截断后
+    //   可能翻转符号（例如轮速目标越界变成反向）。非有限值按 0 处理（落在量程内时），
+    //   再统一钳到 [x_min, x_max]。量程内的正常输入逐位不变。
+    if (!std::isfinite(x)) x = 0.0f;
+    if (x < x_min) x = x_min;
+    if (x > x_max) x = x_max;
     float span = x_max - x_min;
     float offset = x_min;
-    return ((x-offset)*(float)((1u<<bits)-1u)/span);
+    const unsigned int max_u = (1u<<bits)-1u;
+    const float r = (x-offset)*(float)max_u/span;
+    // bits=31 时 (float)max_u 舍入成 2^31，x==x_max 会得到 0x80000000 → 高位被 &0x7f 截掉
+    // 变成 0（= 量程最小值）。结果也钳到 [0, max_u]。
+    if (!(r > 0.0f)) return 0u;
+    if (r >= (float)max_u) return max_u;
+    return (unsigned int)r;
 }

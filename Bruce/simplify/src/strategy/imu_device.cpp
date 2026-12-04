@@ -13,6 +13,8 @@
 #include <unistd.h>
 #include <termios.h>
 
+#include <chrono>
+
 // WIT 标准协议：帧头 0x55，帧长 11 字节，末字节为 SUM（低 8 位）
 static const uint8_t FRAME_HEAD = 0x55;
 static const int     FRAME_LEN  = 11;
@@ -20,6 +22,11 @@ static const uint8_t TYPE_GYRO  = 0x52;   // 角速度
 static const uint8_t TYPE_QUAT  = 0x59;   // 四元数
 
 static const float DEG2RAD = 3.14159265358979323846f / 180.0f;
+
+static int64_t mono_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 // 命令写寄存器三步：解锁 -> 写 -> 保存
 static const uint8_t CMD_UNLOCK[] = {0xFF, 0xAA, 0x69, 0x88, 0xB5};
@@ -111,6 +118,7 @@ void ImuDevice::Shutdown() {
         m_thread.join();
     }
     m_connected.store(false);
+    m_last_quat_ms.store(-1);
     std::printf("[IMU] closed\n");
 }
 
@@ -227,6 +235,12 @@ void ImuDevice::ParseQuatFrame(const uint8_t* d) {
     m_quat[1] = x;
     m_quat[2] = y;
     m_quat[3] = z;
+    m_last_quat_ms.store(mono_ms());
+}
+
+int64_t ImuDevice::QuatAgeMs() const {
+    const int64_t t = m_last_quat_ms.load();
+    return t < 0 ? -1 : (mono_ms() - t);
 }
 
 bool ImuDevice::WriteReg(uint8_t addr, uint16_t value) {

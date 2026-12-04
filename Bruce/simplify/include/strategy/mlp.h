@@ -71,17 +71,24 @@ inline void mlp_forward(const float* obs, float* action) {
 }
 
 /**
- * @brief 部署推理：确定性前向 + 训练等价的 action clip 到 [-1, 1]。
+ * @brief 部署推理：确定性前向 + 逐变体 action clip 到 [-c, c]。
  *
- * 训练侧 GenericEnv.step(clip_action=True) 使用 config.control.action_clip=1.0，
- * 即原始策略输出会先被截断到 [-1,1] 再进入 PD 控制律。sim2sim 复现与真机部署
- * 必须保持一致：a = clip(policy_output, -1, +1)。
+ * c = CurrentPolicy().action_clip：变体 0~8 = 1.0（历史部署约定，逐位不变）；
+ * velocity_v2 HIM 变体 = 2.5（与 sim2sim/probe 的 --action_limit 2.5 验收条件一致；
+ * 训练批路径本身只做 ±100 宽截断，clip 1.0 会把腿偏置压到 ±0.25 rad，11~15 cm 抬不上轮）。
+ * 非法值（≤0 / 非有限）回落到 1.0。
  */
+inline float current_action_clip() {
+    const float c = CurrentPolicy().action_clip;
+    return (c > 0.0f && std::isfinite(c)) ? c : 1.0f;
+}
+
 inline void mlp_forward_clipped(const float* obs, float* action) {
     mlp_forward(obs, action);
+    const float c = current_action_clip();
     for (int i = 0; i < ACTION_DIM; ++i) {
-        if (action[i] < -1.0f) action[i] = -1.0f;
-        else if (action[i] > 1.0f) action[i] = 1.0f;
+        if (action[i] < -c) action[i] = -c;
+        else if (action[i] > c) action[i] = c;
     }
 }
 
