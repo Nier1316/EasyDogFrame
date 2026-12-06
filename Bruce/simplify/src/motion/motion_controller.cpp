@@ -220,11 +220,13 @@ bool MotionController::rlStep() {
                 float tv_raw = rl::WHEEL_VEL_SCALE * action[p];
                 wheel_v_lp_[w_idx] += rl::WHEEL_CMD_ALPHA * (tv_raw - wheel_v_lp_[w_idx]);
                 float cmd_v = wheel_v_lp_[w_idx];
-                // 站立门控：无移动指令（cmd vx/wz 均低于阈值）时轮子强制静止（防溜车）。
+                // 站立门控：无移动指令（cmd vx/vy/wz 均低于阈值）时轮子强制静止（防溜车）。
                 // ⚠ 移动时不再削死区：死区 0.5 会削减转向差速 action（target 0.5~1.0），
                 //   导致真机转向严重不到位（035837 双开对比实证）。门控已覆盖站立锁轮，
                 //   移动时策略轮 action 是真实意图，完整执行。
-                if (fabsf(cmd_[0]) < rl::WHEEL_CMD_MOVE_THR && fabsf(cmd_[2]) < rl::WHEEL_CMD_MOVE_THR)
+                if (fabsf(cmd_[0]) < rl::WHEEL_CMD_MOVE_THR
+                    && fabsf(cmd_[1]) < rl::WHEEL_CMD_MOVE_THR
+                    && fabsf(cmd_[2]) < rl::WHEEL_CMD_MOVE_THR)
                     cmd_v = 0.0f;
                 // 轮速目标钳位（防实测轮速越过 WHEEL_ESTOP_VEL 触发自动急停，见 rl_controller.h）
                 if (cmd_v >  rl::WHEEL_CMD_LIMIT) cmd_v =  rl::WHEEL_CMD_LIMIT;

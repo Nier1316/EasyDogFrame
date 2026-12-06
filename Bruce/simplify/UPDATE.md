@@ -2,6 +2,24 @@
 
 ---
 
+## 2026-12-06 | Stage 5.3 真机链路对齐上下台阶策略接入（变体 11）与横移门控对齐
+
+### 新增
+- 变体 11 `velocity_v2_s53_v1/iteration_7500`（`RL_POLICY=11`，Stage 5.3 真机链路对齐上下台阶）；
+  权重副本 `weights/velocity_v2_s53_v1_it7500.pkl`（SHA256 `e52c7a8f…1eb8cdc`），导出误差 Actor `1.91e-6`、HIM 闭环 `2.86e-6`。
+- 相比变体 10（`s52@7350`）：纯原生 MuJoCo 8 种子 `<=15 cm` 由 `123/160` 升至 `131/160`（摔倒由 `17/160` 降至 `3/160`，降 5.7 倍）；
+  真机链路仿真（`±3 rad/s` 腿速反馈饱和 + 轮速低通 `0.2` + 钳位 `±13.5` + `clip 2.5`）下 `15 cm` 专职下台达 `8/8`（`5..15 cm` `40/40`）、`15 cm` 爬坡 `6/24`（`s52` 为 `2/24`）、Stage 4.5 崎岖地 `17/17` 存活。
+
+### 修改
+- `include/strategy/policy_set.h` / `src/strategy/policy_set.cpp` / `include/strategy/policy_variant.h`：接入 `POLICY_VELOCITY_V2_S53_7500 = 11`（保留变体 0..10 与默认变体 8 不变）。
+- `src/motion/motion_controller.cpp`：站立锁轮门控补入 `fabsf(cmd_[1]) < rl::WHEEL_CMD_MOVE_THR`，与训练侧横移/零指令门控一致。
+- `src/app/examples/ex_rl.cpp`：补充 `RL_POLICY=11` 说明（平地/崎岖地仍建议 `RL_POLICY=9`）。
+
+### 已知限制
+- 真机链路仿真下 `15 cm` 爬坡仍偶发第 4 只后轮在台缘停滞（`6/24` 完全上台），`13~15 cm` 台阶实车试验仍需吊绳/护栏。
+
+---
+
 ## 2026-12-04 | velocity_v2 + HIM 策略接入（变体 9 / 10）与部署安全加固
 
 ### 新增

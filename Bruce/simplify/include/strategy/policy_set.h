@@ -16,7 +16,8 @@
 //      rl::SetPolicyVariant(rl::POLICY_DOGURDF_DEMO45X2_S45_8650);  // 部署 demo 链终点（stage-4.5，缩放观测 0.25/0.05）
 //      rl::SetPolicyVariant(rl::POLICY_STANDTURN_10000);          // 站立/原地转向
 //      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S45_5000);     // velocity_v2 全向速度基线（HIM）
-//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S52_7350);     // Stage 5 上下台阶 0~15 cm（HIM）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S52_7350);     // Stage 5.2 上下台阶历史基线（HIM）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S53_7500);     // Stage 5.3 真机链路对齐上下台阶（HIM）
 //
 //  ⚠ 只在进入 RL 循环**之前**调用一次；运行中切换会让动作不连续。
 // ============================================================================
@@ -37,10 +38,11 @@ enum PolicyVariantId : int {
     POLICY_DOGURDF_DEMO45X2_S45_8650 = 8,  // iteration_8650：demo45x2 部署链终点（stance_s1_v1 → stg2/3/4/4.5），**缩放观测（0.25/0.05）**
     // ---- 2026-12-04：velocity_v2 + HIM 速度估计器（obs[0:3] = 估计线速度，不再恒 0）----
     POLICY_VELOCITY_V2_S45_5000 = 9,    // velocity_v2_s45_v1/iteration_5000：全向速度基线（平地/崎岖地，HIM，clip 2.5）
-    POLICY_VELOCITY_V2_S52_7350 = 10,   // velocity_v2_s52_v1/iteration_7350：Stage 5 上下台阶 0~15 cm（HIM，clip 2.5）
+    POLICY_VELOCITY_V2_S52_7350 = 10,   // velocity_v2_s52_v1/iteration_7350：Stage 5.2 上下台阶历史基线（HIM，clip 2.5）
+    POLICY_VELOCITY_V2_S53_7500 = 11,   // velocity_v2_s53_v1/iteration_7500：Stage 5.3 真机链路对齐上下台阶（HIM，clip 2.5）
 };
 
-constexpr int POLICY_VARIANT_COUNT = 11;   // 合法 id = 0 .. POLICY_VARIANT_COUNT-1
+constexpr int POLICY_VARIANT_COUNT = 12;   // 合法 id = 0 .. POLICY_VARIANT_COUNT-1
 
 /**
  * HIM（Hybrid Internal Model）速度估计器权重：318 -> 128 -> 64 -> 3，ELU 隐藏层。
