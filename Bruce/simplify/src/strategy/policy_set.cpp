@@ -82,6 +82,11 @@ namespace rl { namespace wt_velocity_v2_s53_it7500 {
 #include "strategy/policy_test_ref_velocity_v2_s53_it7500.h"
 } }  // namespace rl::wt_velocity_v2_s53_it7500
 
+namespace rl { namespace wt_velocity_v2_s53i_it7621 {
+#include "strategy/policy_weights_velocity_v2_s53i_it7621.h"
+#include "strategy/policy_test_ref_velocity_v2_s53i_it7621.h"
+} }  // namespace rl::wt_velocity_v2_s53i_it7621
+
 namespace rl {
 
 static const PolicyWeights kSmalllift = {
@@ -312,6 +317,7 @@ static const PolicyWeights kDogurdfDemo45X2S45It8650 = {
 static const HimWeights kHimVelocityV2S45It5000 = RL_HIM_WEIGHTS(wt_velocity_v2_s45_it5000);
 static const HimWeights kHimVelocityV2S52It7350 = RL_HIM_WEIGHTS(wt_velocity_v2_s52_it7350);
 static const HimWeights kHimVelocityV2S53It7500 = RL_HIM_WEIGHTS(wt_velocity_v2_s53_it7500);
+static const HimWeights kHimVelocityV2S53IIt7621 = RL_HIM_WEIGHTS(wt_velocity_v2_s53i_it7621);
 
 // 变体 9：velocity_v2_s45_v1 / iteration_5000（Stage 1→4.5 全向速度，平地 + Perlin 崎岖地 + 全套 DR）。
 //   17 指令探针：平地 RMSE (vx,vy,wz) = (0.041, 0.020, 0.030)，崎岖地 17/17 存活。**未训练台阶**。
@@ -373,6 +379,24 @@ static const PolicyWeights kVelocityV2S53It7500 = {
     &kHimVelocityV2S53It7500, 2.5f,
 };
 
+// 变体 12：velocity_v2_s53i_v1 / iteration_7621（Stage 5.3.1 平顺上台真机链路上下台阶 0~15 cm，17 cm 裕度）。
+//   消除变体 11 的全高度上台阶踉跄：sim2sim 真机链路仿真下 08/11/13 cm 上台峰值倾角降至 8.4/8.4/8.2 度，
+//   8 种子真机链路 <=15 cm 140/160（变体 11 为 124/160），15 cm 爬台 13/24（6/24）、下台 8/8；
+//   纯原生 MuJoCo <=15 cm 144/160（131/160）、摔倒 1/160。
+//   SHA256 2e53106b…fa1681fb（weights/velocity_v2_s53i_v1_it7621.pkl）。
+static const PolicyWeights kVelocityV2S53IIt7621 = {
+    wt_velocity_v2_s53i_it7621::ACTOR_W0, wt_velocity_v2_s53i_it7621::ACTOR_B0,
+    wt_velocity_v2_s53i_it7621::ACTOR_W1, wt_velocity_v2_s53i_it7621::ACTOR_B1,
+    wt_velocity_v2_s53i_it7621::ACTOR_W2, wt_velocity_v2_s53i_it7621::ACTOR_B2,
+    wt_velocity_v2_s53i_it7621::ACTOR_WO, wt_velocity_v2_s53i_it7621::ACTOR_BO,
+    wt_velocity_v2_s53i_it7621::REF_OBS,  wt_velocity_v2_s53i_it7621::REF_ACTION,
+    "velocity_v2_s53i_v1/iteration_7621",
+    "checkpoints_20261207_062625_velocity_v2_s53i/iteration_7621.pkl",
+    true, true,
+    0.25f, 0.05f,
+    &kHimVelocityV2S53IIt7621, 2.5f,
+};
+
 #undef RL_HIM_WEIGHTS
 
 const PolicyWeights& PolicyOf(int id) {
@@ -389,6 +413,7 @@ const PolicyWeights& PolicyOf(int id) {
         case POLICY_VELOCITY_V2_S45_5000:         return kVelocityV2S45It5000;
         case POLICY_VELOCITY_V2_S52_7350:         return kVelocityV2S52It7350;
         case POLICY_VELOCITY_V2_S53_7500:         return kVelocityV2S53It7500;
+        case POLICY_VELOCITY_V2_S53I_7621:        return kVelocityV2S53IIt7621;
         default:                                  return PolicyOf(POLICY_VARIANT);   // 越界 → 编译期默认
     }
 }

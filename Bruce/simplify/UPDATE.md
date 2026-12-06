@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-07 | Stage 5.3.1 平顺上台真机链路上下台阶策略接入（变体 12）
+
+### 新增
+- 变体 12 `velocity_v2_s53i_v1/iteration_7621`（`RL_POLICY=12`，Stage 5.3.1 平顺上台真机链路上下台阶）；
+  权重副本 `weights/velocity_v2_s53i_v1_it7621.pkl`（SHA256 `2e53106b…fa1681fb`），导出误差 Actor `3.815e-6`、HIM 闭环 `5.841e-6`。
+- 解决变体 11（`s53_v1@7500`）全高度上台阶踉跄问题，并全面提升通过率：
+  - `sim2sim --deploy_emulation`：`08/11/13 cm` 代表上台峰值倾角由 `22.5°/13.2°/15.6°` 降至 **`8.4°/8.4°/8.2°`**；
+  - 8 种子真机链路（`deploy_emulation`）：`<=15 cm` **`140/160 (87.5%)`**（变体 11 为 `124/160`）、`0.05..0.11 m` `96/96 (100%)`、`15 cm` 爬台 `13/24`（`6/24`）、专职下台 `8/8`（`5..15 cm` `40/40`）；
+  - 纯原生 MuJoCo（`plain`）：`<=15 cm` **`144/160 (90.0%)`**、摔倒 `1/160`；Stage 4.0 / 4.5 17 指令均 `16/17`。
+
+### 修改
+- `include/strategy/policy_set.h` / `src/strategy/policy_set.cpp` / `include/strategy/policy_variant.h`：接入 `POLICY_VELOCITY_V2_S53I_7621 = 12`（完整保留变体 0..11 与默认变体 8）。
+- `src/app/examples/ex_rl.cpp`：更新 `RL_POLICY=12` 上下台阶推荐说明。
+
+---
+
 ## 2026-12-06 | Stage 5.3 真机链路对齐上下台阶策略接入（变体 11）与横移门控对齐
 
 ### 新增

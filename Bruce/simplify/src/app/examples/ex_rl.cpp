@@ -1168,7 +1168,7 @@ void Example36_RLStandLoop() {
 // ================= 示例 37：RL 遥操作（手柄前进/后退） =================
 // 策略：默认仍为 dogurdf_demo45x2_s45 / iteration_8650（变体 8，现场验证过的部署策略）；
 //       环境变量 RL_POLICY=<id> 覆盖：RL_POLICY=9 = velocity_v2 全向速度基线（HIM），
-//       RL_POLICY=10 = Stage 5.2 历史基线，RL_POLICY=11 = Stage 5.3 真机链路对齐上下台阶（HIM）。
+//       RL_POLICY=10/11 = 历史上下台阶变体，RL_POLICY=12 = Stage 5.3.1 平顺上台真机链路上下台阶（HIM）。
 //       与全局默认 POLICY_VARIANT 无关。
 // 与 Example36 相同（起立 DEFAULT_POSE + q 优雅退出 + 诊断 + 软限位），
 // 差别：加入 Xbox 手柄实时给速度命令。
@@ -1183,7 +1183,7 @@ void Example37_RLTeleopControl() {
     //   MotionController + PolicyWeights 自动处理），但**默认仍钉住变体 8**：
     //   变体 10 在 sim2sim 8 个 DR 种子 + 部署链路仿真下 15 cm 上下台仅 0~4/8 成功
     //   （RL_Train/code/reports/stage52_7350_multiseed_robustness.json），不宜直接作为默认。
-    //   现场试验平地/崎岖地用 RL_POLICY=9，上下台阶优先用 RL_POLICY=11（保留 10 作历史对照）。
+    //   现场试验平地/崎岖地用 RL_POLICY=9，上下台阶优先用 RL_POLICY=12（保留 10/11 作历史对照）。
     int policy_id = rl::POLICY_DOGURDF_DEMO45X2_S45_8650;
     if (const char* env = std::getenv("RL_POLICY")) {
         char* end = nullptr;
