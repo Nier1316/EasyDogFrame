@@ -18,7 +18,9 @@
 //      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S45_5000);     // velocity_v2 全向速度基线（HIM）
 //      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S52_7350);     // Stage 5.2 上下台阶历史基线（HIM）
 //      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S53_7500);     // Stage 5.3 真机链路对齐上下台阶（HIM，旧）
-//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S53I_7621);    // Stage 5.3.1 平顺上台真机链路上下台阶（HIM，推荐）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S53I_7621);    // Stage 5.3.1 平顺上台真机链路上下台阶（HIM）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S45_YAWFIX_5352);  // 平地/崎岖全向 + 小幅 Yaw 迈步防内外八（HIM，推荐）
+//      rl::SetPolicyVariant(rl::POLICY_VELOCITY_V2_S53J_YAWFIX_7822); // Stage 5.3.2 上下台阶 + 小幅 Yaw 迈步防内外八（HIM，推荐）
 //
 //  ⚠ 只在进入 RL 循环**之前**调用一次；运行中切换会让动作不连续。
 // ============================================================================
@@ -42,9 +44,11 @@ enum PolicyVariantId : int {
     POLICY_VELOCITY_V2_S52_7350 = 10,   // velocity_v2_s52_v1/iteration_7350：Stage 5.2 上下台阶历史基线（HIM，clip 2.5）
     POLICY_VELOCITY_V2_S53_7500 = 11,   // velocity_v2_s53_v1/iteration_7500：Stage 5.3 真机链路对齐上下台阶（HIM，clip 2.5）
     POLICY_VELOCITY_V2_S53I_7621 = 12,  // velocity_v2_s53i_v1/iteration_7621：Stage 5.3.1 平顺上台真机链路上下台阶（HIM，clip 2.5）
+    POLICY_VELOCITY_V2_S45_YAWFIX_5352 = 13,   // velocity_v2_s45_yawfix2/iteration_5352：平地/崎岖全向 + 小幅 Yaw 迈步防内外八（HIM，clip 2.5）
+    POLICY_VELOCITY_V2_S53J_YAWFIX_7822 = 14,  // velocity_v2_s53j_yawfix2/iteration_7822：Stage 5.3.2 上下台阶 + 小幅 Yaw 迈步防内外八（HIM，clip 2.5）
 };
 
-constexpr int POLICY_VARIANT_COUNT = 13;   // 合法 id = 0 .. POLICY_VARIANT_COUNT-1
+constexpr int POLICY_VARIANT_COUNT = 15;   // 合法 id = 0 .. POLICY_VARIANT_COUNT-1
 
 /**
  * HIM（Hybrid Internal Model）速度估计器权重：318 -> 128 -> 64 -> 3，ELU 隐藏层。

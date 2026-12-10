@@ -2,6 +2,23 @@
 
 ---
 
+## 2026-12-10 | 小幅度 Yaw 对角微步防内外八修复策略接入（变体 13 / 14）
+
+### 新增
+- 变体 13 `velocity_v2_s45_yawfix2/iteration_5352`（`RL_POLICY=13`，Stage 4.5 平地/崎岖全向 + 小幅度 Yaw 对角微步防内外八 + 真机链路对齐）；
+  权重副本 `weights/velocity_v2_s45_yawfix2_it5352.pkl`（SHA256 `97cf2896…3eaeb5f`），导出误差 Actor `5.722e-6`、HIM 闭环 `5.424e-6`。
+- 变体 14 `velocity_v2_s53j_yawfix2/iteration_7822`（`RL_POLICY=14`，Stage 5.3.2 上下台阶 + 小幅度 Yaw 对角微步防内外八）；
+  权重副本 `weights/velocity_v2_s53j_yawfix2_it7822.pkl`（SHA256 `28796aed…16234bd8`），导出误差 Actor `3.606e-6`、HIM 闭环 `6.676e-6`。
+- 解决小幅度偏航（`|wz| = 0.15 ~ 0.50 rad/s` 及慢速微转向）时四轮贴地扭身导致轮子内外八、稳定性差的问题：
+  - `s45_yawfix2@5352`（`deploy_emulation`）：`yaw=±0.18 rad/s` 四轮死锁率 `100% → 0~1%`（`10.3 Hz` 对角微步、达成率 `81~85%`、前后横向错切 `6.2~7.3 mm`）；`yaw=+0.50` 外倾角 p95 由 `34.5°` 压至 `5.6°`、错切由 `261.5 mm` 降至 `9.8 mm`；平地与 Stage 4.5 崎岖地 17 指令均 **`17/17`**（崎岖 `RMSE=0.0789/0.0340/0.0660` 全面优于变体 9）。
+  - `s53j_yawfix2@7822`（`deploy_emulation`）：消除变体 12 在 `0.18~0.50 rad/s` 的四轮贴地扭身死区（错切由 `55~216 mm` 降至 `11~23 mm`，切换为 `6.4~14.7 Hz` 对角迈步），同时保持 8 种子真机链路 `<=15 cm` **`133/160 (83.1%)`**、`15 cm` 专职下台 **`8/8 (100%)`**。
+
+### 修改
+- `include/strategy/policy_set.h` / `src/strategy/policy_set.cpp` / `include/strategy/policy_variant.h`：新增变体 13 / 14（完整保留变体 0..12 与默认变体 8）。
+- `src/app/examples/ex_rl.cpp`：更新 `RL_POLICY=13` / `RL_POLICY=14` 现场推荐说明。
+
+---
+
 ## 2026-12-07 | Stage 5.3.1 平顺上台真机链路上下台阶策略接入（变体 12）
 
 ### 新增

@@ -110,4 +110,4 @@
 //    <python> tool/export_policy.py --ckpt <...>/iteration_10000.pkl --out-weights include/strategy/policy_weights_standturn.h --out-ref include/strategy/policy_test_ref_standturn.h
 // ============================================================================
 
-#define POLICY_VARIANT 8   // 默认变体（0=9754 / 1=10000 / 2=5350 / 3=8001 / 4=9002 / 5=dogurdf_legacy_it1500 / 6=dogurdf_pace_stg4_it6503 / 7=dogurdf_pace_s45_it6800 / 8=dogurdf_demo45x2_s45_it8650 / 9=velocity_v2_s45_it5000(HIM) / 10=velocity_v2_s52_it7350(HIM) / 11=velocity_v2_s53_it7500(HIM) / 12=velocity_v2_s53i_it7621(HIM)；示例可用 rl::SetPolicyVariant 覆盖）
+#define POLICY_VARIANT 8   // 默认变体（0=9754 / 1=10000 / 2=5350 / 3=8001 / 4=9002 / 5=dogurdf_legacy_it1500 / 6=dogurdf_pace_stg4_it6503 / 7=dogurdf_pace_s45_it6800 / 8=dogurdf_demo45x2_s45_it8650 / 9=velocity_v2_s45_it5000(HIM) / 10=velocity_v2_s52_it7350(HIM) / 11=velocity_v2_s53_it7500(HIM) / 12=velocity_v2_s53i_it7621(HIM) / 13=velocity_v2_s45_yawfix2_it5352(HIM) / 14=velocity_v2_s53j_yawfix2_it7822(HIM)；示例可用 rl::SetPolicyVariant 覆盖）

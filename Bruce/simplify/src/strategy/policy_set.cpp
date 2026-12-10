@@ -87,6 +87,16 @@ namespace rl { namespace wt_velocity_v2_s53i_it7621 {
 #include "strategy/policy_test_ref_velocity_v2_s53i_it7621.h"
 } }  // namespace rl::wt_velocity_v2_s53i_it7621
 
+namespace rl { namespace wt_velocity_v2_s45_yawfix2_it5352 {
+#include "strategy/policy_weights_velocity_v2_s45_yawfix2_it5352.h"
+#include "strategy/policy_test_ref_velocity_v2_s45_yawfix2_it5352.h"
+} }  // namespace rl::wt_velocity_v2_s45_yawfix2_it5352
+
+namespace rl { namespace wt_velocity_v2_s53j_yawfix2_it7822 {
+#include "strategy/policy_weights_velocity_v2_s53j_yawfix2_it7822.h"
+#include "strategy/policy_test_ref_velocity_v2_s53j_yawfix2_it7822.h"
+} }  // namespace rl::wt_velocity_v2_s53j_yawfix2_it7822
+
 namespace rl {
 
 static const PolicyWeights kSmalllift = {
@@ -318,6 +328,8 @@ static const HimWeights kHimVelocityV2S45It5000 = RL_HIM_WEIGHTS(wt_velocity_v2_
 static const HimWeights kHimVelocityV2S52It7350 = RL_HIM_WEIGHTS(wt_velocity_v2_s52_it7350);
 static const HimWeights kHimVelocityV2S53It7500 = RL_HIM_WEIGHTS(wt_velocity_v2_s53_it7500);
 static const HimWeights kHimVelocityV2S53IIt7621 = RL_HIM_WEIGHTS(wt_velocity_v2_s53i_it7621);
+static const HimWeights kHimVelocityV2S45Yawfix2It5352 = RL_HIM_WEIGHTS(wt_velocity_v2_s45_yawfix2_it5352);
+static const HimWeights kHimVelocityV2S53JYawfix2It7822 = RL_HIM_WEIGHTS(wt_velocity_v2_s53j_yawfix2_it7822);
 
 // 变体 9：velocity_v2_s45_v1 / iteration_5000（Stage 1→4.5 全向速度，平地 + Perlin 崎岖地 + 全套 DR）。
 //   17 指令探针：平地 RMSE (vx,vy,wz) = (0.041, 0.020, 0.030)，崎岖地 17/17 存活。**未训练台阶**。
@@ -397,6 +409,42 @@ static const PolicyWeights kVelocityV2S53IIt7621 = {
     &kHimVelocityV2S53IIt7621, 2.5f,
 };
 
+// 变体 13：velocity_v2_s45_yawfix2 / iteration_5352（Stage 4.5 平地/崎岖全向 + 小幅 Yaw 对角微步防内外八 + 真机链路对齐）。
+//   解决变体 9 在 |wz|=0.15..0.50 rad/s 及慢速转向时四轮贴地扭身内外八的问题：
+//   · yaw=±0.18 rad/s 四轮贴地死锁率 100%→0~1%（10.3 Hz 对角小步、达成率 81~85%、前后横向错切 6.2~7.3 mm）；
+//   · yaw=+0.50 rad/s（deploy_emulation）达成率 25%→103%、外倾角 p95 34.5°→5.6°、错切 261.5 mm→9.8 mm；
+//   · 平地与 Stage 4.5 崎岖地 17 指令均 17/17 存活（崎岖 RMSE 0.0789/0.0340/0.0660 优于变体 9）。
+//   SHA256 97cf2896…3eaeb5f（weights/velocity_v2_s45_yawfix2_it5352.pkl）。
+static const PolicyWeights kVelocityV2S45Yawfix2It5352 = {
+    wt_velocity_v2_s45_yawfix2_it5352::ACTOR_W0, wt_velocity_v2_s45_yawfix2_it5352::ACTOR_B0,
+    wt_velocity_v2_s45_yawfix2_it5352::ACTOR_W1, wt_velocity_v2_s45_yawfix2_it5352::ACTOR_B1,
+    wt_velocity_v2_s45_yawfix2_it5352::ACTOR_W2, wt_velocity_v2_s45_yawfix2_it5352::ACTOR_B2,
+    wt_velocity_v2_s45_yawfix2_it5352::ACTOR_WO, wt_velocity_v2_s45_yawfix2_it5352::ACTOR_BO,
+    wt_velocity_v2_s45_yawfix2_it5352::REF_OBS,  wt_velocity_v2_s45_yawfix2_it5352::REF_ACTION,
+    "velocity_v2_s45_yawfix2/iteration_5352",
+    "checkpoints_20261209_144225_velocity_v2_s45_yawfix2/iteration_5352.pkl",
+    true, true,
+    0.25f, 0.05f,
+    &kHimVelocityV2S45Yawfix2It5352, 2.5f,
+};
+
+// 变体 14：velocity_v2_s53j_yawfix2 / iteration_7822（Stage 5.3.2 上下台阶 + 小幅 Yaw 对角微步防内外八）。
+//   从变体 12（s53i@7621）微调，消除 |wz|=0.18..0.50 rad/s 四轮贴地扭身死区（前后错切 55~216 mm 降至 11~23 mm，
+//   6.4~14.7 Hz 对角迈步），同时保持 8 种子真机链路 <=15 cm 133/160（83.1%）、15 cm 专职下台 8/8（100%）。
+//   SHA256 28796aed…16234bd8（weights/velocity_v2_s53j_yawfix2_it7822.pkl）。
+static const PolicyWeights kVelocityV2S53JYawfix2It7822 = {
+    wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_W0, wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_B0,
+    wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_W1, wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_B1,
+    wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_W2, wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_B2,
+    wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_WO, wt_velocity_v2_s53j_yawfix2_it7822::ACTOR_BO,
+    wt_velocity_v2_s53j_yawfix2_it7822::REF_OBS,  wt_velocity_v2_s53j_yawfix2_it7822::REF_ACTION,
+    "velocity_v2_s53j_yawfix2/iteration_7822",
+    "checkpoints_20261209_145809_velocity_v2_s53j_yawfix2/iteration_7822.pkl",
+    true, true,
+    0.25f, 0.05f,
+    &kHimVelocityV2S53JYawfix2It7822, 2.5f,
+};
+
 #undef RL_HIM_WEIGHTS
 
 const PolicyWeights& PolicyOf(int id) {
@@ -414,6 +462,8 @@ const PolicyWeights& PolicyOf(int id) {
         case POLICY_VELOCITY_V2_S52_7350:         return kVelocityV2S52It7350;
         case POLICY_VELOCITY_V2_S53_7500:         return kVelocityV2S53It7500;
         case POLICY_VELOCITY_V2_S53I_7621:        return kVelocityV2S53IIt7621;
+        case POLICY_VELOCITY_V2_S45_YAWFIX_5352:  return kVelocityV2S45Yawfix2It5352;
+        case POLICY_VELOCITY_V2_S53J_YAWFIX_7822: return kVelocityV2S53JYawfix2It7822;
         default:                                  return PolicyOf(POLICY_VARIANT);   // 越界 → 编译期默认
     }
 }
